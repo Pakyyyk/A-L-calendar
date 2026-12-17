@@ -3,23 +3,40 @@
 import Link from "next/link";
 import type { MonthData } from "@/data/months";
 import { checkMonthUnlocked } from "@/lib/dateLock";
+import { useDevUnlocked, useIsClient } from "@/lib/devMode";
+import SkatingGame from "@/components/games/SkatingGame";
+
+// Hry pro jednotlivé měsíce (klíč = slug měsíce)
+const GAMES: Record<string, React.ComponentType<{ month: MonthData }>> = {
+  leden: SkatingGame,
+};
 
 export default function GamePlaceholder({ month }: { month: MonthData }) {
-  const status = checkMonthUnlocked(month.year, month.monthIndex);
+  const isClient = useIsClient();
+  const devUnlocked = useDevUnlocked();
 
-  // Pojistka, kdyby někdo zadal URL /mesic/hra ručně předem
+  if (!isClient) {
+    return <main className="wood-desk-bg min-h-[100dvh]" />;
+  }
+
+  const status = checkMonthUnlocked(month.year, month.monthIndex, devUnlocked);
+
   if (!status.isUnlocked) {
     return (
-      <main className="flex min-h-[100dvh] flex-col items-center justify-center bg-neutral-950 px-5 text-center text-white">
-        <div className="w-full max-w-sm rounded-3xl border border-white/10 bg-neutral-900 p-6">
-          <p className="text-sm font-mono text-amber-400">ZAMČENO</p>
-          <h1 className="mt-2 text-2xl font-bold">{month.name} ještě nenastal</h1>
-          <p className="mt-2 text-sm text-neutral-400">
-            Tato hra se odemkne až {status.unlockDateFormatted}.
+      <main className="wood-desk-bg flex min-h-[100dvh] flex-col items-center justify-center px-5 text-center">
+        <div className="pixel-paper w-full max-w-sm p-6">
+          <p className="font-pixel-title text-xs font-bold uppercase tracking-widest text-[#a63d3d]">
+            🔒 Zamčeno
+          </p>
+          <h1 className="mt-2 text-2xl font-bold text-[#2b190e]">
+            {month.name} nás teprve čeká
+          </h1>
+          <p className="mt-2 text-sm text-[#5e422b]">
+            Tenhle měsíc se nám odemkne až {status.unlockDateFormatted}.
           </p>
           <Link
-            href={`/${month.slug}`}
-            className="mt-6 inline-flex w-full items-center justify-center rounded-2xl bg-white px-5 py-3.5 text-sm font-semibold text-black active:scale-95 transition"
+            href={`/${month.slug}/`}
+            className="pixel-btn-play font-pixel-title mt-6 inline-flex w-full items-center justify-center px-5 py-3 text-xs font-bold uppercase tracking-wider"
           >
             Zpět na {month.name}
           </Link>
@@ -28,27 +45,35 @@ export default function GamePlaceholder({ month }: { month: MonthData }) {
     );
   }
 
+  const Game = GAMES[month.slug];
+  if (Game) {
+    return <Game month={month} />;
+  }
+
   return (
-    <main className="flex min-h-[100dvh] flex-col bg-neutral-950 text-white pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-      <header className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+    <main className="wood-desk-bg flex min-h-[100dvh] flex-col pt-[env(safe-area-inset-top)] pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+      <header className="pixel-wood mx-3 mt-3 flex items-center justify-between px-3.5 py-2.5">
         <Link
-          href={`/${month.slug}`}
-          className="inline-flex h-10 items-center gap-1.5 rounded-full border border-white/10 bg-neutral-900 px-3.5 text-sm font-medium text-neutral-200 active:scale-95 transition"
+          href={`/${month.slug}/`}
+          className="pixel-btn-minimal font-pixel-title inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] uppercase"
         >
-          ← Zpět na kalendář
+          ← Zpět
         </Link>
-        <span className="text-sm font-semibold">{month.name} • Hra</span>
+        <span className="font-pixel-title text-xs font-bold uppercase tracking-wider text-[#fff4d9]">
+          {month.name} • Naše hra
+        </span>
       </header>
 
-      {/* SEM POZDĚJI PŘIDÁŠ HRY PRO JEDNOTLIVÉ MĚSÍCE */}
       <section className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-5 text-center">
-        <div className="w-full rounded-3xl border border-dashed border-white/15 bg-neutral-900/60 p-8">
-          <p className="text-xs font-mono uppercase tracking-widest text-neutral-400">
+        <div className="pixel-paper w-full p-8">
+          <p className="font-pixel-title text-[11px] uppercase tracking-widest text-[#7c5c3e]">
             Měsíc {month.number}
           </p>
-          <h1 className="mt-2 text-2xl font-bold">Hra pro {month.name}</h1>
-          <p className="mt-2 text-sm text-neutral-400">
-            Tady bude tvoje minihra. Zatím připraveno prázdné místo.
+          <h1 className="mt-2 text-2xl font-bold text-[#2b190e]">
+            Naše hra pro {month.name}
+          </h1>
+          <p className="mt-2 text-sm text-[#5e422b]">
+            Tady nás čeká další společná vzpomínka.
           </p>
         </div>
       </section>

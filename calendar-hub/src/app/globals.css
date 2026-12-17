@@ -6,10 +6,112 @@
 
 html,
 body {
-  background-color: #0a0a0a;
-  color: #ffffff;
+  background-color: #261810;
+  color: #f7edd8;
+  font-family: var(--font-pixel-body), monospace;
   overscroll-behavior-y: none;
   overflow-x: hidden;
+}
+
+.font-pixel-title {
+  font-family: var(--font-pixel-body), monospace;
+  font-weight: 700;
+}
+
+/* Teplý dřevěný stůl se slunečním svitem shora zleva */
+.wood-desk-bg {
+  background-color: #2b1b12;
+  background-image:
+    radial-gradient(circle at 16% 8%, rgba(255, 219, 145, 0.22) 0%, rgba(255, 193, 104, 0.07) 36%, transparent 66%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(20, 10, 5, 0.16) 0px,
+      rgba(20, 10, 5, 0.16) 2px,
+      transparent 2px,
+      transparent 10px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 214, 165, 0.025) 0px,
+      rgba(255, 214, 165, 0.025) 4px,
+      transparent 4px,
+      transparent 16px
+    );
+}
+
+/* Pixel-art papírová kartička kalendáře */
+.pixel-paper {
+  background-color: #f7edd8;
+  color: #2d1b10;
+  border: 2px solid #24130b;
+  box-shadow:
+    inset 2px 2px 0 #fffaf0,
+    inset -2px -2px 0 #dfcaa4,
+    4px 4px 0 #170c06;
+}
+
+/* Pixel-art dřevěný bloček / lišta */
+.pixel-wood {
+  background-color: #5e3b24;
+  color: #f7edd8;
+  border: 2px solid #211109;
+  box-shadow:
+    inset 2px 2px 0 #825638,
+    inset -2px -2px 0 #3f2515,
+    4px 4px 0 #160b05;
+}
+
+/* Hlavní zvýrazněné pixel-art tlačítko (Hrát / Jedeme!) */
+.pixel-btn-play {
+  background-color: #c94e4e;
+  color: #fff9ef;
+  border: 2px solid #211109;
+  box-shadow:
+    inset 2px 2px 0 #ea7b7b,
+    inset -2px -2px 0 #8e2e2e,
+    3px 3px 0 #160b05;
+  transition: transform 70ms steps(2);
+}
+
+.pixel-btn-play:active {
+  transform: translate(2px, 2px);
+  box-shadow:
+    inset 2px 2px 0 #8e2e2e,
+    1px 1px 0 #160b05;
+}
+
+/* Minimalistické pixel-art tlačítko (Události / Zpět) */
+.pixel-btn-minimal {
+  background-color: #3a2417;
+  color: #e4cfb0;
+  border: 2px solid #6b4831;
+  box-shadow:
+    inset 1px 1px 0 #4f3322,
+    2px 2px 0 #160b05;
+  transition: transform 70ms steps(2), background-color 120ms ease;
+}
+
+.pixel-btn-minimal:active {
+  transform: translate(2px, 2px);
+  background-color: #482d1d;
+  box-shadow: 0 0 0 #160b05;
+}
+
+/* Světlé papírové tlačítko uvnitř kartičky */
+.pixel-btn-paper {
+  background-color: #ebd9b7;
+  color: #2d1b10;
+  border: 2px solid #24130b;
+  box-shadow:
+    inset 2px 2px 0 #fff9ed,
+    inset -2px -2px 0 #cbb48c,
+    2px 2px 0 #24130b;
+  transition: transform 70ms steps(2);
+}
+
+.pixel-btn-paper:active {
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 #24130b;
 }
 
 @keyframes shake {
@@ -23,33 +125,81 @@ body {
 @keyframes slideInFromRight {
   from {
     opacity: 0;
-    transform: translateX(56px) scale(0.96);
+    transform: translateX(48px);
   }
   to {
     opacity: 1;
-    transform: translateX(0) scale(1);
+    transform: translateX(0);
   }
 }
 
 @keyframes slideInFromLeft {
   from {
     opacity: 0;
-    transform: translateX(-56px) scale(0.96);
+    transform: translateX(-48px);
   }
   to {
     opacity: 1;
-    transform: translateX(0) scale(1);
+    transform: translateX(0);
   }
 }
 
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes sheetUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cardDeal {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes clickBlink {
+  0%, 100% { opacity: 0.95; transform: translateY(0); }
+  50% { opacity: 0.45; transform: translateY(-2px); }
+}
+
 .animate-shake {
-  animation: shake 0.35s ease-in-out;
+  animation: shake 0.35s steps(4);
 }
 
 .animate-slide-in-right {
-  animation: slideInFromRight 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: slideInFromRight 0.24s steps(6) both;
 }
 
 .animate-slide-in-left {
-  animation: slideInFromLeft 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: slideInFromLeft 0.24s steps(6) both;
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.2s ease-out both;
+}
+
+.animate-sheet-up {
+  animation: sheetUp 0.24s steps(6) both;
+}
+
+.animate-card-deal {
+  animation: cardDeal 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-click-blink {
+  animation: clickBlink 1.6s ease-in-out infinite;
 }

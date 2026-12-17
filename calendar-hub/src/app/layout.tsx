@@ -1,15 +1,23 @@
 import type { Metadata, Viewport } from "next";
-import { Geist } from "next/font/google";
+import { Pixelify_Sans } from "next/font/google";
+import AndroidBridge from "@/components/AndroidBridge";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
+const pixelBody = Pixelify_Sans({
+  variable: "--font-pixel-body",
+  subsets: ["latin", "latin-ext"],
+  weight: ["400", "500", "600", "700"],
 });
 
 export const metadata: Metadata = {
-  title: "Kalendář A+L • 2027",
-  description: "Interaktivní kalendář 2027",
+  title: "Kalendář A + L • 2027",
+  description: "Náš společný pixel-art kalendář 2027",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "Kalendář A+L",
+  },
 };
 
 export const viewport: Viewport = {
@@ -17,7 +25,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 5,
   viewportFit: "cover",
-  themeColor: "#0a0a0a",
+  themeColor: "#261810",
 };
 
 export default function RootLayout({
@@ -27,7 +35,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="cs">
-      <body className={`${geistSans.variable} font-sans antialiased bg-neutral-950 text-white`}>
+      <body
+        className={`${pixelBody.variable} antialiased bg-[#261810] text-[#f7edd8]`}
+      >
+        <AndroidBridge />
         {children}
       </body>
     </html>

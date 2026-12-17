@@ -3,8 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { MonthData } from "@/data/months";
+import { months, type MonthData } from "@/data/months";
+import { events } from "@/data/events";
 import { checkMonthUnlocked } from "@/lib/dateLock";
+import { useDevUnlocked } from "@/lib/devMode";
+import DevToggle from "@/components/DevToggle";
 
 interface MonthCardViewProps {
   month: MonthData;
@@ -25,8 +28,10 @@ export default function MonthCardView({
   const [lockMessage, setLockMessage] = useState<string | null>(null);
   const [isShaking, setIsShaking] = useState(false);
   const [isZoomed, setIsZoomed] = useState(false);
+  const [isEventsOpen, setIsEventsOpen] = useState(false);
+  const devUnlocked = useDevUnlocked();
 
-  // Stav pro plynulé tažení prstem a animaci přechodu
+  // Stav pro plynulé tažení prstem a animaci přechodu mezi kartičkami
   const [dragX, setDragX] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const [exitDirection, setExitDirection] = useState<"left" | "right" | null>(
@@ -42,22 +47,29 @@ export default function MonthCardView({
   const isHorizontalSwipeRef = useRef<boolean | null>(null);
   const didSwipeRef = useRef(false);
 
-  // Vyčistí uložený směr po načtení a přednačte sousední měsíce, aby byl swipe okamžitý
   useEffect(() => {
     sessionStorage.removeItem(SWIPE_STORAGE_KEY);
-    if (prevMonth) router.prefetch(`/${prevMonth.slug}`);
-    if (nextMonth) router.prefetch(`/${nextMonth.slug}`);
+    if (prevMonth) router.prefetch(`/${prevMonth.slug}/`);
+    if (nextMonth) router.prefetch(`/${nextMonth.slug}/`);
   }, [prevMonth, nextMonth, router]);
 
-  // Automatické skrytí hlášky o zamčení po 4 sekundách
   useEffect(() => {
     if (!lockMessage) return;
     const timer = setTimeout(() => setLockMessage(null), 4000);
     return () => clearTimeout(timer);
   }, [lockMessage]);
 
+  useEffect(() => {
+    if (!isEventsOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsEventsOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isEventsOpen]);
+
   const handleTouchStart = (e: React.TouchEvent) => {
-    if (isZoomed || exitDirection) return;
+    if (isZoomed || isEventsOpen || exitDirection) return;
     const touch = e.touches[0];
     touchStartRef.current = { x: touch.clientX, y: touch.clientY };
     isHorizontalSwipeRef.current = null;
@@ -66,13 +78,12 @@ export default function MonthCardView({
   };
 
   const handleTouchMove = (e: React.TouchEvent) => {
-    if (!touchStartRef.current || isZoomed || exitDirection) return;
+    if (!touchStartRef.current || isZoomed || isEventsOpen || exitDirection) return;
 
     const touch = e.touches[0];
     const dx = touch.clientX - touchStartRef.current.x;
     const dy = touch.clientY - touchStartRef.current.y;
 
-    // Rozpoznáme, jestli uživatel táhne do strany nebo vertikálně
     if (isHorizontalSwipeRef.current === null) {
       if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
       isHorizontalSwipeRef.current = Math.abs(dx) > Math.abs(dy);
@@ -83,7 +94,6 @@ export default function MonthCardView({
     didSwipeRef.current = true;
     setIsDragging(true);
 
-    // Gumový odpor, pokud už není další/předchozí měsíc
     const isBlocked = (dx > 0 && !prevMonth) || (dx < 0 && !nextMonth);
     setDragX(isBlocked ? dx * 0.22 : dx);
   };
@@ -99,27 +109,24 @@ export default function MonthCardView({
     touchStartRef.current = null;
     isHorizontalSwipeRef.current = null;
 
-    // Swipe doleva -> další měsíc
     if (dragX < -SWIPE_THRESHOLD && nextMonth) {
       setExitDirection("left");
       sessionStorage.setItem(SWIPE_STORAGE_KEY, "left");
       setTimeout(() => {
-        router.push(`/${nextMonth.slug}`);
+        router.push(`/${nextMonth.slug}/`);
       }, 190);
       return;
     }
 
-    // Swipe doprava -> předchozí měsíc
     if (dragX > SWIPE_THRESHOLD && prevMonth) {
       setExitDirection("right");
       sessionStorage.setItem(SWIPE_STORAGE_KEY, "right");
       setTimeout(() => {
-        router.push(`/${prevMonth.slug}`);
+        router.push(`/${prevMonth.slug}/`);
       }, 190);
       return;
     }
 
-    // Nedotažený swipe -> plynulý návrat zpět na střed
     setDragX(0);
   };
 
@@ -132,10 +139,11 @@ export default function MonthCardView({
   };
 
   const handlePlayClick = () => {
-    const status = checkMonthUnlocked(month.year, month.monthIndex);
+    const status = checkMonthUnlocked(month.year, month.monthIndex, devUnlocked);
 
     if (status.isUnlocked) {
-      router.push(`/${month.slug}/hra`);
+      setLockMessage(null);
+      router.push(`/${month.slug}/hra/`);
       return;
     }
 
@@ -147,40 +155,39 @@ export default function MonthCardView({
           : "dní";
 
     setLockMessage(
-      `Ještě není ${month.name.toLowerCase()}! Odemkne se ${status.unlockDateFormatted} (za ${status.daysRemaining} ${dayWord}).`
+      `Ještě není ${month.name.toLowerCase()}! Odemkne se nám ${status.unlockDateFormatted} (za ${status.daysRemaining} ${dayWord}).`
     );
 
     setIsShaking(false);
     requestAnimationFrame(() => setIsShaking(true));
   };
 
-  // Výpočet transformace karty při tažení nebo odjezdu
   const getCardStyle = (): React.CSSProperties => {
     if (exitDirection === "left") {
       return {
-        transform: "translateX(-115%) rotate(-4deg)",
+        transform: "translateX(-115%) rotate(-3deg)",
         opacity: 0,
-        transition: "transform 0.2s cubic-bezier(0.4, 0, 1, 1), opacity 0.2s ease-out",
+        transition: "transform 0.2s steps(6), opacity 0.2s ease-out",
       };
     }
 
     if (exitDirection === "right") {
       return {
-        transform: "translateX(115%) rotate(4deg)",
+        transform: "translateX(115%) rotate(3deg)",
         opacity: 0,
-        transition: "transform 0.2s cubic-bezier(0.4, 0, 1, 1), opacity 0.2s ease-out",
+        transition: "transform 0.2s steps(6), opacity 0.2s ease-out",
       };
     }
 
     if (dragX !== 0 || isDragging) {
-      const rotation = Math.max(-5, Math.min(5, dragX * 0.02));
+      const rotation = Math.max(-4, Math.min(4, dragX * 0.02));
       const opacity = Math.max(0.55, 1 - Math.abs(dragX) / 420);
       return {
         transform: `translateX(${dragX}px) rotate(${rotation}deg)`,
         opacity,
         transition: isDragging
           ? "none"
-          : "transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease",
+          : "transform 0.24s steps(6), opacity 0.24s ease",
       };
     }
 
@@ -194,7 +201,6 @@ export default function MonthCardView({
         ? "animate-slide-in-left"
         : "";
 
-  // Jemná nápověda na okraji displeje, která se objeví jen během swipu
   const swipeHintOpacity = Math.min(1, Math.max(0, (Math.abs(dragX) - 20) / 65));
 
   return (
@@ -203,65 +209,59 @@ export default function MonthCardView({
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchEnd}
-      className="flex h-[100dvh] w-full flex-col overflow-hidden bg-neutral-950 text-white select-none pb-[max(0.85rem,env(safe-area-inset-bottom))]"
+      className="wood-desk-bg flex h-[100dvh] w-full flex-col overflow-hidden text-[#f7edd8] select-none pt-[env(safe-area-inset-top)] pb-[max(0.85rem,env(safe-area-inset-bottom))]"
       style={{ touchAction: "pan-y" }}
     >
-      {/* Kompaktní horní lišta – jen zpět a název měsíce */}
-      <header className="flex h-11 shrink-0 items-center justify-between px-3">
-        <Link
-          href="/"
-          aria-label="Zpět na přehled měsíců"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-neutral-900/90 text-neutral-300 border border-white/10 active:scale-90 transition"
-        >
-          <svg
-            className="h-4 w-4"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+      {/* Dřevěná pixel-art horní lišta */}
+      <header className="mx-auto flex h-12 w-full max-w-md shrink-0 items-center justify-between px-3">
+        <div className="flex w-16 items-center">
+          <Link
+            href="/?open=1"
+            aria-label="Zpět na naše měsíce"
+            className="pixel-btn-minimal font-pixel-title inline-flex h-8 w-9 items-center justify-center text-sm"
           >
-            <path d="m15 18-6-6 6-6" />
-          </svg>
-        </Link>
+            ←
+          </Link>
+        </div>
 
-        <h1 className="text-sm font-semibold tracking-wide text-neutral-100">
-          {month.name}
+        <h1 className="flex items-center gap-2">
+          <span
+            style={{ backgroundColor: month.stamp }}
+            className="font-pixel-title border-2 border-[#211109] px-1.5 py-0.5 text-[10px] font-bold text-[#fff9ef] shadow-[2px_2px_0_#140a05]"
+          >
+            {month.number}
+          </span>
+          <span className="font-pixel-title text-sm font-bold uppercase tracking-wider text-[#fff4d9] drop-shadow-[2px_2px_0_#180c06]">
+            {month.name}
+          </span>
         </h1>
 
-        <div className="flex h-8 w-8 items-center justify-center">
-          <span
-            className={`h-2 w-2 rounded-full bg-gradient-to-r ${month.accent}`}
-          />
+        <div className="flex w-16 items-center justify-end">
+          <DevToggle compact />
         </div>
       </header>
 
-      {/* Hlavní část – maximální prostor pro kalendář */}
-      <main className="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col px-2.5 pt-0.5">
-        {/* Plocha kalendáře s animací swipu */}
+      {/* Hlavní část – kartička měsíce na dřevěném stole */}
+      <main className="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col px-3 pt-0.5">
         <section className="relative flex min-h-0 flex-1 items-center justify-center">
-          {/* Indikátor předchozího měsíce (viditelný jen při tažení doprava) */}
           {prevMonth && dragX > 20 && (
             <div
               style={{ opacity: swipeHintOpacity }}
-              className="pointer-events-none absolute left-2 z-0 rounded-full border border-white/15 bg-neutral-900/90 px-3 py-1.5 text-xs font-medium text-neutral-200 backdrop-blur-sm"
+              className="pixel-paper font-pixel-title pointer-events-none absolute left-2 z-0 px-2.5 py-1 text-[11px]"
             >
               ← {prevMonth.name}
             </div>
           )}
 
-          {/* Indikátor dalšího měsíce (viditelný jen při tažení doleva) */}
           {nextMonth && dragX < -20 && (
             <div
               style={{ opacity: swipeHintOpacity }}
-              className="pointer-events-none absolute right-2 z-0 rounded-full border border-white/15 bg-neutral-900/90 px-3 py-1.5 text-xs font-medium text-neutral-200 backdrop-blur-sm"
+              className="pixel-paper font-pixel-title pointer-events-none absolute right-2 z-0 px-2.5 py-1 text-[11px]"
             >
               {nextMonth.name} →
             </div>
           )}
 
-          {/* Samotná karta kalendáře */}
           <div
             style={getCardStyle()}
             onAnimationEnd={() => setEnterAnim(null)}
@@ -270,39 +270,35 @@ export default function MonthCardView({
             <button
               type="button"
               onClick={handleImageClick}
-              aria-label={`Zvětšit kalendář pro ${month.name}`}
+              aria-label={`Zvětšit náš kalendář pro ${month.name}`}
               className="flex h-full w-full items-center justify-center focus:outline-none"
             >
-              <img
-                src={month.image}
-                alt={`Kalendář A+L – ${month.name}`}
-                draggable={false}
-                className="max-h-full max-w-full rounded-2xl border border-white/10 bg-white object-contain shadow-2xl shadow-black/60"
-              />
+              <div className="flex max-h-full max-w-full items-center justify-center border-2 border-[#211109] bg-[#fffaf0] p-1 shadow-[5px_5px_0_#150b05]">
+                <img
+                  src={month.image}
+                  alt={`Náš kalendář A+L – ${month.name}`}
+                  draggable={false}
+                  className="max-h-[calc(100dvh-13.5rem)] max-w-full object-contain"
+                />
+              </div>
             </button>
           </div>
         </section>
 
-        {/* Spodní sekce – jen tlačítko Hrát + případná plovoucí hláška o zamčení */}
+        {/* Spodní pixel-art tlačítka Hrát + minimalistické Události */}
         <section className="relative mt-2.5 shrink-0">
-          {lockMessage && (
+          {lockMessage && !devUnlocked && (
             <div
               role="alert"
-              className="absolute bottom-full left-0 right-0 z-20 mb-2 flex items-center gap-2 rounded-2xl border border-amber-400/30 bg-neutral-900/95 px-3.5 py-2.5 text-xs leading-snug text-amber-200 shadow-xl backdrop-blur-md"
+              className="pixel-paper absolute bottom-full left-0 right-0 z-20 mb-2.5 flex items-center gap-2.5 px-3.5 py-2.5 text-xs leading-snug"
             >
-              <svg
-                className="h-4 w-4 shrink-0 text-amber-300"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
+              <span
+                aria-hidden="true"
+                className="font-pixel-title shrink-0 border-2 border-[#24130b] bg-[#d99b38] px-1.5 py-0.5 text-[10px] font-bold text-[#24130b]"
               >
-                <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
-                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-              </svg>
-              <p>{lockMessage}</p>
+                🔒
+              </span>
+              <p className="font-medium text-[#2d1b10]">{lockMessage}</p>
             </div>
           )}
 
@@ -310,49 +306,144 @@ export default function MonthCardView({
             type="button"
             onClick={handlePlayClick}
             onAnimationEnd={() => setIsShaking(false)}
-            className={`touch-manipulation flex w-full min-h-[52px] items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r ${month.accent} px-6 py-3 text-base font-bold tracking-wide text-white shadow-lg shadow-black/40 transition active:scale-[0.97] ${
+            className={`pixel-btn-play font-pixel-title touch-manipulation flex w-full min-h-[50px] items-center justify-center gap-2.5 px-6 py-3 text-sm font-bold uppercase tracking-widest ${
               isShaking ? "animate-shake" : ""
             }`}
           >
+            <span aria-hidden="true" className="text-base leading-none">
+              ♥
+            </span>
+            <span>Hrát</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsEventsOpen(true)}
+            className="pixel-btn-minimal touch-manipulation mt-2 flex w-full min-h-[40px] items-center justify-center gap-2 px-6 py-2 text-sm font-semibold tracking-wider"
+          >
             <svg
-              className="h-5 w-5 shrink-0"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+              className="h-4 w-4 shrink-0 text-[#c9ae8c]"
+              viewBox="0 0 16 16"
+              fill="currentColor"
               aria-hidden="true"
             >
-              <line x1="6" x2="10" y1="11" y2="11" />
-              <line x1="8" x2="8" y1="9" y2="13" />
-              <line x1="15" x2="15.01" y1="12" y2="12" />
-              <line x1="18" x2="18.01" y1="10" y2="10" />
-              <path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z" />
+              <path d="M4 1h2v2h4V1h2v2h2v12H2V3h2V1zm0 4v2h8V5H4zm0 4v4h8V9H4z" />
             </svg>
-            <span>Hrát</span>
+            <span>Události</span>
           </button>
         </section>
       </main>
 
-      {/* Fullscreen náhled po ťuknutí na kalendář */}
+      {/* Pixel-art kartička s našimi událostmi */}
+      {isEventsOpen && (
+        <div
+          onClick={() => setIsEventsOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Naše události"
+          className="animate-fade-in fixed inset-0 z-50 flex items-end justify-center bg-[#140a05]/80 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="animate-sheet-up pixel-paper flex max-h-[80dvh] w-full max-w-md flex-col overflow-hidden"
+          >
+            {/* Dřevěná horní lišta kartičky událostí */}
+            <div className=" flex shrink-0 items-center justify-between border-b-2 border-[#24130b] bg-[#5e3b24] px-4 py-3 text-[#fff4d9]">
+              <h2 className="font-pixel-title text-xs font-bold uppercase tracking-widest drop-shadow-[1px_1px_0_#1a0d06]">
+                Naše události {month.year}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setIsEventsOpen(false)}
+                aria-label="Zavřít"
+                className="pixel-btn-minimal font-pixel-title inline-flex h-7 w-7 items-center justify-center text-xs"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="min-h-0 overflow-y-auto px-3.5 py-3">
+              {months
+                .filter((m) => events.some((ev) => ev.monthIndex === m.monthIndex))
+                .map((m) => {
+                  const isCurrent = m.monthIndex === month.monthIndex;
+                  return (
+                    <div key={m.slug} className="mb-3 last:mb-0">
+                      <p
+                        className={`font-pixel-title px-1 pt-1 pb-1.5 text-[10px] font-bold uppercase tracking-widest ${
+                          isCurrent ? "text-[#8e3333]" : "text-[#7d5e42]"
+                        }`}
+                      >
+                        {isCurrent ? `▸ ${m.name}` : m.name}
+                      </p>
+                      <ul className="space-y-1.5">
+                        {events
+                          .filter((ev) => ev.monthIndex === m.monthIndex)
+                          .sort((a, b) => a.day - b.day)
+                          .map((ev) => {
+                            const isRevealed = ev.monthIndex <= month.monthIndex;
+                            return (
+                              <li
+                                key={`${ev.monthIndex}-${ev.day}-${ev.title}`}
+                                className={`flex items-center gap-3 border-2 px-2.5 py-2 ${
+                                  isCurrent
+                                    ? "border-[#24130b] bg-[#efe0c0] shadow-[2px_2px_0_#cbb48c]"
+                                    : "border-[#d8c39f] bg-[#fbf3e2]"
+                                }`}
+                              >
+                                <span
+                                  className={`flex h-9 w-9 shrink-0 items-center justify-center text-lg ${
+                                    isRevealed
+                                      ? "border-2 border-[#24130b] bg-[#fffaf0]"
+                                      : "font-pixel-title border-2 border-dashed border-[#a68d67] bg-[#efe2c6] text-sm font-bold text-[#8a6f4b]"
+                                  }`}
+                                >
+                                  {isRevealed ? ev.emoji : "?"}
+                                </span>
+                                <span
+                                  className={`flex-1 text-sm font-semibold ${
+                                    isRevealed
+                                      ? "text-[#2b190e]"
+                                      : "font-pixel-title tracking-[0.28em] text-[#9c825e]"
+                                  }`}
+                                >
+                                  {isRevealed ? ev.title : "???"}
+                                </span>
+                                <span className="font-pixel-title shrink-0 text-[11px] tabular-nums text-[#6e5036]">
+                                  {isRevealed ? ev.day : "?"}. {ev.monthIndex + 1}.
+                                </span>
+                              </li>
+                            );
+                          })}
+                      </ul>
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Fullscreen náhled kartičky */}
       {isZoomed && (
         <div
           onClick={() => setIsZoomed(false)}
-          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/95 p-2 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#140a05]/95 p-3"
         >
           <button
             type="button"
             onClick={() => setIsZoomed(false)}
-            className="mb-2 self-end rounded-full border border-white/20 bg-neutral-900 px-3.5 py-1.5 text-xs font-medium text-white"
+            className="pixel-btn-minimal font-pixel-title mb-3 self-end px-3.5 py-1.5 text-xs uppercase"
           >
             Zavřít ✕
           </button>
-          <img
-            src={month.image}
-            alt={`Kalendář A+L – ${month.name}`}
-            className="max-h-[88dvh] max-w-full rounded-xl object-contain"
-          />
+          <div className="border-2 border-[#211109] bg-[#fffaf0] p-1 shadow-[5px_5px_0_#0b0502]">
+            <img
+              src={month.image}
+              alt={`Náš kalendář A+L – ${month.name}`}
+              className="max-h-[84dvh] max-w-full object-contain"
+            />
+          </div>
         </div>
       )}
     </div>
