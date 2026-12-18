@@ -5,10 +5,12 @@ import type { MonthData } from "@/data/months";
 import { checkMonthUnlocked } from "@/lib/dateLock";
 import { useDevUnlocked, useIsClient } from "@/lib/devMode";
 import SkatingGame from "@/components/games/SkatingGame";
+import FebruaryGame from "@/components/games/FebruaryGame";
 
 // Hry pro jednotlivé měsíce (klíč = slug měsíce)
 const GAMES: Record<string, React.ComponentType<{ month: MonthData }>> = {
   leden: SkatingGame,
+  unor: FebruaryGame,
 };
 
 export default function GamePlaceholder({ month }: { month: MonthData }) {

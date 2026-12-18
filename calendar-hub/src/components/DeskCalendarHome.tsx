@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { months } from "@/data/months";
 import DevToggle from "@/components/DevToggle";
+import AchievementShelf from "@/components/AchievementShelf";
 
 type Stage = "cover" | "opening" | "menu";
 
@@ -584,6 +585,8 @@ export default function DeskCalendarHome() {
               </Link>
             ))}
           </section>
+
+          <AchievementShelf />
 
           <DevToggle />
         </div>

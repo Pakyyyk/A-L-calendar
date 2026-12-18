@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { MonthData } from "@/data/months";
+import { unlockAchievement } from "@/lib/achievements";
 
 /* =====================================================================
    LEDEN – Naše bruslení (pixel art)
@@ -691,6 +692,7 @@ export default function SkatingGame({ month }: { month: MonthData }) {
           G.phase = "cutscene";
           G.cutT = 0;
           setPhase("cutscene");
+          unlockAchievement(month.slug);
         }
       }
     };
@@ -1190,7 +1192,7 @@ export default function SkatingGame({ month }: { month: MonthData }) {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", onKey);
     };
-  }, []);
+  }, [month.slug]);
 
   /* ----- Ovládání prstem ----- */
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1298,7 +1300,7 @@ export default function SkatingGame({ month }: { month: MonthData }) {
                     Leden • Naše hra
                   </p>
                   <h1 className="mt-0.5 text-xl font-bold text-[#2b190e]">
-                    Naše bruslení ⛸️
+                    Lednové bruslení ⛸️
                   </h1>
                 </div>
                 <canvas
@@ -1310,15 +1312,14 @@ export default function SkatingGame({ month }: { month: MonthData }) {
               </div>
 
               <ul className="mt-3 space-y-1.5 text-sm leading-snug text-[#3d2516]">
-                <li>👆 Prstem nás vedu doleva a doprava.</li>
+                <li>👆 Prstem nás vedeš doleva a doprava.</li>
                 <li>🙌 Když před námi někdo jede, zvedneme ruce do brány.</li>
                 <li>
-                  🧒 Malé děti podjedou pod našima rukama →{" "}
+                  🧒 Nad děti zvedneme ruce a předjedeme je →{" "}
                   <b className="whitespace-nowrap text-[#b53838]">+1 ❤️</b>
                 </li>
                 <li>
-                  🧍 Vysokým lidem se musíme vyhnout – když nám rozpojí ruce
-                  nebo do nás někdo narazí, končíme.
+                  🧍 Dospělí jsou moc vysocí, do těch nesmíme narazit.
                 </li>
                 <li>
                   💕 Musíme spolu nasbírat <b className="text-[#2b190e]">31 srdíček</b>.

@@ -40,7 +40,6 @@ export default async function MonthPage({ params }: PageProps) {
 
   return (
     <MonthCardView
-      key={data.slug}
       month={data}
       prevMonth={prevMonth}
       nextMonth={nextMonth}
