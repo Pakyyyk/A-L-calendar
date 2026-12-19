@@ -18,17 +18,24 @@
             android:launchMode="singleTask"
             android:exported="true">
 
+            <!-- Otevření přímo při přiložení NFC nálepky -->
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="kalendar" android:host="open" />
             </intent-filter>
 
-            <!-- Otevření konkrétního měsíce přes NFC kartu (např. alkalendar://leden) -->
+            <!-- Fallback pro klasické odkazy a interní přeposlání v Capacitoru -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="alkalendar" />
+                <data android:scheme="kalendar" android:host="open" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
         </activity>

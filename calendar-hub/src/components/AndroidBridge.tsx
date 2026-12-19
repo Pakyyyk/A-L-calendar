@@ -6,6 +6,8 @@ import { Capacitor } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { getMonthBySlug } from "@/data/months";
 
+let initialLaunchHandled = false;
+
 export default function AndroidBridge() {
   const router = useRouter();
 
@@ -20,6 +22,31 @@ export default function AndroidBridge() {
     }
 
     if (!Capacitor.isNativePlatform()) return;
+
+    const handleDeepLink = (rawUrl?: string) => {
+      if (!rawUrl) return;
+      try {
+        const parsed = new URL(rawUrl);
+        const host = parsed.hostname.toLowerCase();
+        const pathParts = parsed.pathname.split("/").filter(Boolean);
+
+        // Pro "kalendar://open/leden" je slug v pathParts[0],
+        // jako záloha funguje i "kalendar://leden"
+        const segments =
+          host && host !== "open" ? [host, ...pathParts] : pathParts;
+        const slug = segments[0]?.toLowerCase();
+
+        if (slug && getMonthBySlug(slug)) {
+          const target =
+            segments[1]?.toLowerCase() === "hra"
+              ? `/${slug}/hra/`
+              : `/${slug}/`;
+          router.push(target);
+        }
+      } catch {
+        // Ignorovat neplatné URL
+      }
+    };
 
     // Hardwarové tlačítko / gesto Zpět na Androidu
     const backPromise = App.addListener("backButton", () => {
@@ -42,19 +69,17 @@ export default function AndroidBridge() {
       App.exitApp();
     });
 
-    // Otevření konkrétního měsíce přes NFC kartu / odkaz (např. alkalendar://leden)
+    // 1) Studený start – appka byla úplně zavřená a spustila ji NFC nálepka
+    if (!initialLaunchHandled) {
+      initialLaunchHandled = true;
+      App.getLaunchUrl()
+        .then((launch) => handleDeepLink(launch?.url))
+        .catch(() => {});
+    }
+
+    // 2) Appka už běžela na pozadí a přiložila se NFC nálepka
     const urlPromise = App.addListener("appUrlOpen", ({ url }) => {
-      try {
-        const parsed = new URL(url);
-        const candidate = (parsed.hostname || parsed.pathname)
-          .replace(/^\/+|\/+$/g, "")
-          .split("/")[0];
-        if (candidate && getMonthBySlug(candidate)) {
-          router.push(`/${candidate.toLowerCase()}/`);
-        }
-      } catch {
-        // Ignorovat neplatné URL
-      }
+      handleDeepLink(url);
     });
 
     return () => {

@@ -1460,10 +1460,7 @@ export default function FebruaryGame({ month }: { month: MonthData }) {
           <div className="animate-fade-in absolute inset-0 flex items-center justify-center bg-[#140a05]/55 p-4">
             <div className="animate-sheet-up pixel-paper w-full p-5 text-center">
               <p className="text-xl font-bold text-[#2b190e]">
-                Vedle! Motá se nám ruka 🥴
-              </p>
-              <p className="mt-1.5 text-sm text-[#5c3e28]">
-                Uteklo nám to o kousek – musíme ruce překrýt přesněji!
+                Vedle! Motá se ti ruka 🥴
               </p>
               <div className="mt-4 flex gap-2">
                 <button

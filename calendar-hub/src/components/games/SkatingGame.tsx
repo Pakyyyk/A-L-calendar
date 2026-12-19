@@ -1344,9 +1344,6 @@ export default function SkatingGame({ month }: { month: MonthData }) {
               <p className="text-2xl font-bold text-[#2b190e]">
                 Bez tebe nejedu! 💔
               </p>
-              <p className="mt-1.5 text-sm font-medium text-[#5c3e28]">
-                Rozpojily se nám ruce • ❤️ {hearts}/{GOAL}
-              </p>
               <div className="mt-5 flex gap-2.5">
                 <button
                   type="button"

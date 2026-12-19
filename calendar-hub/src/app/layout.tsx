@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Pixelify_Sans } from "next/font/google";
 import AndroidBridge from "@/components/AndroidBridge";
+import { DeepLinkHandler } from "@/components/DeepLinkHandler";
 import "./globals.css";
 
 const pixelBody = Pixelify_Sans({
@@ -39,6 +40,7 @@ export default function RootLayout({
         className={`${pixelBody.variable} antialiased bg-[#261810] text-[#f7edd8]`}
       >
         <AndroidBridge />
+        <DeepLinkHandler />
         {children}
       </body>
     </html>
