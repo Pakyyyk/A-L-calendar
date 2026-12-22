@@ -2,23 +2,30 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { MonthData } from "@/data/months";
+import { useUnlockedAchievements } from "@/lib/achievements";
+import { useDevUnlocked } from "@/lib/devMode";
 import { playSfx, triggerHaptic } from "@/lib/sound";
 import {
   BOY_BACK,
   BOY_PAL,
   GIRL_BACK,
   GIRL_PAL,
+  type Palette,
   clamp,
   clamp01,
   getSprite,
+  pxDisc,
   pxLine,
   rand,
   randInt,
 } from "@/components/games/shared/pixelArt";
 import {
+  DevSkipButton,
   GameEndOverlay,
   GameIntroCard,
   GameTopBar,
+  saveEndlessBestScore,
+  useEndlessBestScore,
 } from "@/components/games/shared/GameOverlays";
 
 /* =====================================================================
@@ -41,7 +48,7 @@ const MAX_X = W - BANK_W - 9;
 type Phase = "intro" | "playing" | "docking" | "gameover" | "won";
 
 interface RiverEntity {
-  kind: "rock" | "log" | "branch" | "pole" | "peg" | "tarp";
+  kind: "rock" | "log" | "branch" | "tentKit";
   isCollectible: boolean;
   x: number;
   y: number;
@@ -51,6 +58,33 @@ interface RiverEntity {
   speed: number;
   taken: boolean;
 }
+
+// Jednotný, ostrý pixel-art sprite balíčku dílů stanu (srolovaná zelená plachta se zlatými popruhy, tyčkou a kolíky)
+const TENT_KIT_ROWS = [
+  "...kkkkkkkk...",
+  "..kSSSSSSSSk..",
+  ".kkkkkkkkkkkk.",
+  "kGGGGyYYyGGGGk",
+  "kGhhhyYYyhhhGk",
+  "kGGGGyYYyGGGGk",
+  "kYYYYyWWyYYYYk",
+  "kGGGGyYYyGGGGk",
+  "kGgggyYYygggGk",
+  ".kkkkkkkkkkkk.",
+  "..kYYk..kYYk..",
+  "..kkkk..kkkk..",
+];
+
+const TENT_KIT_PAL: Palette = {
+  k: "#171008",
+  S: "#ffffff",
+  G: "#3edb53",
+  g: "#239934",
+  h: "#a4ffad",
+  Y: "#ffd230",
+  y: "#fff39c",
+  W: "#ffffff",
+};
 
 // Malý zelený Temu stan u řeky pro výherní obrazovku
 function GreenTentWinCanvas() {
@@ -149,11 +183,19 @@ export default function AugustGame({ month }: { month: MonthData }) {
 
   const [phase, setPhase] = useState<Phase>("intro");
   const [parts, setParts] = useState(0);
+  const [isEndless, setIsEndless] = useState(false);
+
+  const endlessBest = useEndlessBestScore(month.slug);
+  const unlocked = useUnlockedAchievements();
+  const devUnlocked = useDevUnlocked();
+  const canPlayEndless = unlocked.includes(month.slug) || devUnlocked;
 
   const gameRef = useRef({
     H: 300,
     PY: 235,
     t: 0,
+    elapsed: 0,
+    endless: false,
     scroll: 0,
     speed: 48,
     kx: W / 2,
@@ -178,6 +220,11 @@ export default function AugustGame({ month }: { month: MonthData }) {
     const G = gameRef.current;
     const girlBack = getSprite("aug-girl-back", GIRL_BACK, GIRL_PAL);
     const boyBack = getSprite("aug-boy-back", BOY_BACK, BOY_PAL);
+    const tentKitSprite = getSprite(
+      "aug-tent-kit-unified",
+      TENT_KIT_ROWS,
+      TENT_KIT_PAL
+    );
 
     const resize = () => {
       const rect = wrap.getBoundingClientRect();
@@ -230,31 +277,29 @@ export default function AugustGame({ month }: { month: MonthData }) {
     };
 
     const spawnTentPart = () => {
-      const kinds: ("pole" | "peg" | "tarp")[] = ["pole", "peg", "tarp"];
-      const kind = kinds[randInt(kinds.length)];
       // Díly stanu spawnuje dál od sebe i na opačné straně řeky, aby musela poctivě kličkovat!
-      let x = rand(BANK_W + 7, W - BANK_W - 19);
+      let x = rand(BANK_W + 7, W - BANK_W - 21);
       for (let tries = 0; tries < 5; tries++) {
         if (Math.abs(x - G.lastPartX) >= 34) break;
-        x = rand(BANK_W + 7, W - BANK_W - 19);
+        x = rand(BANK_W + 7, W - BANK_W - 21);
       }
       if (
         G.entities.some(
           (e) =>
             !e.isCollectible &&
             e.y < 34 &&
-            Math.abs(e.x + e.w / 2 - (x + 6)) < 17
+            Math.abs(e.x + e.w / 2 - (x + 7)) < 17
         )
       ) {
         return;
       }
       G.lastPartX = x;
       G.entities.push({
-        kind,
+        kind: "tentKit",
         isCollectible: true,
         x,
-        y: -14,
-        w: 12,
+        y: -16,
+        w: 14,
         h: 12,
         vx: 0,
         speed: 4,
@@ -271,34 +316,51 @@ export default function AugustGame({ month }: { month: MonthData }) {
       }
 
       if (G.phase === "playing") {
+        G.elapsed += dt;
         const dir = (G.keys.right ? 1 : 0) - (G.keys.left ? 1 : 0);
         if (dir) {
           G.targetKx = clamp(G.targetKx + dir * 105 * dt, MIN_X, MAX_X);
         }
         G.kx += (G.targetKx - G.kx) * Math.min(1, dt * 18);
 
-        const prog = G.parts / GOAL;
-        G.speed = 62 + prog * 34;
+        const prog = clamp01(G.parts / GOAL);
+        G.speed = G.endless
+          ? 64 + G.elapsed * 1.25 + G.parts * 0.65
+          : 62 + prog * 34;
         G.scroll += G.speed * dt;
 
         G.spawnObsT -= dt;
         if (G.spawnObsT <= 0) {
           spawnObstacle();
-          G.spawnObsT = rand(0.55, 0.92) * (1 - prog * 0.28);
+          if (G.endless) {
+            const ramp = Math.min(0.7, G.elapsed * 0.008 + G.parts * 0.005);
+            G.spawnObsT = rand(0.52, 0.88) * (1 - ramp);
+          } else {
+            G.spawnObsT = rand(0.55, 0.92) * (1 - prog * 0.28);
+          }
         }
 
         G.spawnPartT -= dt;
         if (G.spawnPartT <= 0) {
           spawnTentPart();
-          G.spawnPartT = rand(1.45, 2.25);
+          G.spawnPartT = G.endless
+            ? rand(1.25, 1.95) / (1 + Math.min(0.65, G.elapsed * 0.0045))
+            : rand(1.45, 2.25);
         }
 
         const kayakTop = G.PY - 20;
         const kayakBot = G.PY + 14;
 
         for (const e of G.entities) {
-          e.y += (G.speed + e.speed) * dt;
-          e.x = clamp(e.x + e.vx * dt, BANK_W + 2, W - BANK_W - e.w - 2);
+          const driftBoost = G.endless
+            ? 1 + Math.min(1.1, G.elapsed * 0.007)
+            : 1;
+          e.y += (G.speed + e.speed * driftBoost) * dt;
+          e.x = clamp(
+            e.x + e.vx * driftBoost * dt,
+            BANK_W + 2,
+            W - BANK_W - e.w - 2
+          );
 
           if (e.taken) continue;
 
@@ -315,7 +377,9 @@ export default function AugustGame({ month }: { month: MonthData }) {
               setParts(G.parts);
               playSfx("tap");
               triggerHaptic(12);
-              if (G.parts >= GOAL) {
+              if (G.endless) {
+                saveEndlessBestScore(month.slug, G.parts);
+              } else if (G.parts >= GOAL) {
                 G.entities = [];
                 G.dockT = 0;
                 G.phase = "docking";
@@ -333,6 +397,9 @@ export default function AugustGame({ month }: { month: MonthData }) {
               e.y + 2 < kayakBot - 3;
             if (crash) {
               G.phase = "gameover";
+              if (G.endless) {
+                saveEndlessBestScore(month.slug, G.parts);
+              }
               setPhase("gameover");
               return;
             }
@@ -443,33 +510,47 @@ export default function AugustGame({ month }: { month: MonthData }) {
         return;
       }
 
-      // JASNĚ SVÍTÍCÍ DÍLY STANU (nepřehlédnutelný světlý halo obrys + třpyt!)
-      const bob = Math.round(Math.sin(G.t * 6 + x) * 1);
+      // JEDNOTNÝ JASNĚ ZÁŘÍCÍ BALÍČEK STANU (pulzující zlatá aura + světlý obrys + jiskřičky!)
+      const bob = Math.round(Math.sin(G.t * 6 + x * 0.4) * 1);
       const py = y + bob;
-      ctx.fillStyle = "#fff8c4";
-      ctx.fillRect(x - 1, py - 1, 14, 14);
-      ctx.fillStyle = "#1b120a";
-      ctx.fillRect(x, py, 12, 12);
+      const cx = x + 7;
+      const cy = py + 6;
+      const pulse = 0.5 + 0.5 * Math.sin(G.t * 7 + y * 0.08);
 
-      if (e.kind === "tarp") {
-        // Zářivě zelená složená plachta stanu
-        ctx.fillStyle = "#45db59";
-        ctx.fillRect(x + 1, py + 1, 10, 10);
-        ctx.fillStyle = "#9effab";
-        ctx.fillRect(x + 2, py + 2, 8, 3);
-      } else if (e.kind === "pole") {
-        // Zářivě tyrkysovo-stříbrné stanové tyčky
-        ctx.fillStyle = "#1d2c42";
-        ctx.fillRect(x + 1, py + 1, 10, 10);
-        pxLine(ctx, x + 2, py + 9, x + 9, py + 2, "#6bf5ff");
-        pxLine(ctx, x + 2, py + 6, x + 7, py + 1, "#ffffff");
+      // Vnější a vnitřní pulzující zlatavá záře na hladině
+      pxDisc(
+        ctx,
+        cx,
+        cy,
+        Math.round(11 + pulse * 2),
+        `rgba(255, 218, 74, ${(0.24 + pulse * 0.16).toFixed(2)})`
+      );
+      pxDisc(
+        ctx,
+        cx,
+        cy,
+        Math.round(8 + pulse),
+        `rgba(255, 247, 176, ${(0.45 + pulse * 0.22).toFixed(2)})`
+      );
+
+      // Jasný zlatobílý pixelový lem okolo spritu pro okamžitý kontrast proti řece
+      ctx.fillStyle = "#fff6b3";
+      ctx.fillRect(x - 1, py + 2, 16, 8);
+      ctx.fillRect(x + 1, py - 1, 12, 14);
+
+      ctx.drawImage(tentKitSprite, x, py);
+
+      // Třpytivé pixelové jiskřičky v rozích kolem dílu stanu
+      const twinkle = Math.floor(G.t * 8 + x) % 2 === 0;
+      ctx.fillStyle = "#ffffff";
+      if (twinkle) {
+        ctx.fillRect(x - 2, py - 1, 2, 1);
+        ctx.fillRect(x - 1, py - 2, 1, 3);
+        ctx.fillRect(x + 14, py + 11, 2, 1);
       } else {
-        // Zářivě zlatý stanový kolík
-        ctx.fillStyle = "#362010";
-        ctx.fillRect(x + 1, py + 1, 10, 10);
-        ctx.fillStyle = "#ffd93d";
-        ctx.fillRect(x + 3, py + 2, 6, 2);
-        ctx.fillRect(x + 5, py + 4, 2, 7);
+        ctx.fillRect(x + 14, py - 1, 2, 1);
+        ctx.fillRect(x + 15, py - 2, 1, 3);
+        ctx.fillRect(x - 2, py + 11, 2, 1);
       }
     };
 
@@ -530,7 +611,7 @@ export default function AugustGame({ month }: { month: MonthData }) {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", onKey);
     };
-  }, []);
+  }, [month.slug]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const G = gameRef.current;
@@ -563,11 +644,13 @@ export default function AugustGame({ month }: { month: MonthData }) {
     if (dragRef.current?.id === e.pointerId) dragRef.current = null;
   };
 
-  const startGame = () => {
+  const startGame = (endlessMode = false) => {
     const G = gameRef.current;
     dragRef.current = null;
     G.entities = [];
     G.parts = 0;
+    G.elapsed = 0;
+    G.endless = endlessMode;
     G.kx = W / 2;
     G.targetKx = W / 2;
     G.dockT = 0;
@@ -575,8 +658,33 @@ export default function AugustGame({ month }: { month: MonthData }) {
     G.spawnPartT = 1.4;
     G.lastPartX = W / 2;
     G.phase = "playing";
+    setIsEndless(endlessMode);
     setParts(0);
     setPhase("playing");
+  };
+
+  const handleDevSkip = () => {
+    const G = gameRef.current;
+    if (G.phase === "intro" || G.phase === "gameover") {
+      startGame(false);
+      return;
+    }
+    if (G.phase === "playing") {
+      dragRef.current = null;
+      G.endless = false;
+      setIsEndless(false);
+      G.parts = GOAL;
+      G.entities = [];
+      G.dockT = 0;
+      G.phase = "docking";
+      setParts(GOAL);
+      setPhase("docking");
+      return;
+    }
+    if (G.phase === "docking") {
+      G.phase = "won";
+      setPhase("won");
+    }
   };
 
   return (
@@ -599,10 +707,16 @@ export default function AugustGame({ month }: { month: MonthData }) {
         <GameTopBar
           month={month}
           icon="🛶"
-          stat={`⛺ ${parts}/${GOAL}`}
-          progress={phase !== "intro" ? Math.min(1, parts / GOAL) : undefined}
+          stat={isEndless ? `⛺ ${parts}` : `⛺ ${parts}/${GOAL}`}
+          progress={
+            phase !== "intro" && !isEndless
+              ? Math.min(1, parts / GOAL)
+              : undefined
+          }
           progressColor="#45b854"
         />
+
+        <DevSkipButton onSkip={handleDevSkip} hidden={phase === "won"} />
 
         {phase === "intro" && (
           <GameIntroCard
@@ -615,7 +729,10 @@ export default function AugustGame({ month }: { month: MonthData }) {
               "🌊 Vyhýbej se kamenům, větvím a plovoucím kládám",
             ]}
             startLabel="Odrážíme od břehu!"
-            onStart={startGame}
+            onStart={() => startGame(false)}
+            showEndless={canPlayEndless}
+            onStartEndless={() => startGame(true)}
+            endlessBestText={`Rekord: ${endlessBest}`}
           />
         )}
 
@@ -623,10 +740,14 @@ export default function AugustGame({ month }: { month: MonthData }) {
           <GameEndOverlay
             month={month}
             variant="lose"
-            badgeText={`Posbírali jsme: ${parts}/${GOAL} dílů`}
+            badgeText={
+              isEndless
+                ? `Skóre: ${parts} dílů • Rekord: ${endlessBest}`
+                : `Posbírali jsme: ${parts}/${GOAL} dílů`
+            }
             title="Cvakli jsme se! 🌊🛶"
             subtitle="Pomůžu ti zpátky nahoru a zkusíme to znova"
-            onRetry={startGame}
+            onRetry={() => startGame(isEndless)}
           />
         )}
 
@@ -638,7 +759,7 @@ export default function AugustGame({ month }: { month: MonthData }) {
             visual={<GreenTentWinCanvas />}
             title="a můžeme se jít vyspat do našeho temu stanu 🏕️"
             subtitle="Možná bysme mohli koupit lepší, aby se příště nerozsypal "
-            onRetry={startGame}
+            onRetry={() => startGame(false)}
           />
         )}
       </div>

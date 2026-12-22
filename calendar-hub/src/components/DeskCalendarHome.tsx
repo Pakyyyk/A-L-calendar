@@ -6,6 +6,14 @@ import { months } from "@/data/months";
 import { events, useCustomEvents } from "@/data/events";
 import { ACHIEVEMENTS, useUnlockedAchievements } from "@/lib/achievements";
 import { playSfx, setSoundMuted, useSoundMuted } from "@/lib/sound";
+import {
+  BOY_FRONT,
+  BOY_PAL,
+  GIRL_FRONT,
+  GIRL_PAL,
+  getSprite,
+  pxLine,
+} from "@/components/games/shared/pixelArt";
 import DevToggle from "@/components/DevToggle";
 import AchievementShelf from "@/components/AchievementShelf";
 
@@ -123,6 +131,13 @@ export default function DeskCalendarHome() {
       size: 1,
     }));
 
+    const girlJanSprite = getSprite("home-jan-girl-front", GIRL_FRONT, GIRL_PAL);
+    const boyJanSprite = getSprite("home-jan-boy-front", BOY_FRONT, BOY_PAL);
+    const boyJanWhiteTeeSprite = getSprite("home-jan-boy-front-tee", BOY_FRONT, {
+      ...BOY_PAL,
+      r: "#f5f6fa",
+    });
+
     const drawBitmapGlyph = (
       rows: string[],
       ox: number,
@@ -197,52 +212,28 @@ export default function DeskCalendarHome() {
       ctx.fillStyle = "#ffe596";
       ctx.fillRect(p1x + 34, p1y + 2, 2, 4);
 
-      // Luky vlevo na fotce 1 (tmavé kučeravé vlasy, brýle, černá bunda a tričko s bílým logem)
-      const b1x = p1x + 4;
-      const b1y = p1y + 3;
-      ctx.fillStyle = "#2b1b13";
-      ctx.fillRect(b1x + 1, b1y, 9, 5);
-      ctx.fillRect(b1x, b1y + 1, 11, 4);
-      ctx.fillStyle = "#f0c2a2";
-      ctx.fillRect(b1x + 2, b1y + 5, 7, 7);
-      // Brýle
-      ctx.fillStyle = "#181920";
-      ctx.fillRect(b1x + 2, b1y + 6, 3, 2);
-      ctx.fillRect(b1x + 6, b1y + 6, 3, 2);
-      ctx.fillRect(b1x + 5, b1y + 6, 1, 1);
-      ctx.fillStyle = "#d9ecfa";
-      ctx.fillRect(b1x + 3, b1y + 6, 1, 1);
-      ctx.fillRect(b1x + 7, b1y + 6, 1, 1);
-      // Úsměv
-      ctx.fillStyle = "#bf6e6e";
-      ctx.fillRect(b1x + 4, b1y + 10, 3, 1);
-      // Tmavá bunda + černé triko s malým bílým obdélníčkem (logo)
-      ctx.fillStyle = "#1b202b";
-      ctx.fillRect(p1x + 1, b1y + 12, 16, p1h - 16);
-      ctx.fillStyle = "#111318";
-      ctx.fillRect(b1x + 3, b1y + 13, 6, p1h - 17);
-      ctx.fillStyle = "#f2f4f8";
-      ctx.fillRect(b1x + 4, b1y + 17, 4, 2);
+      // My dva na fotce 1 ve stejném pixel-art stylu postaviček jako v lednové hře (SkatingGame.tsx)
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(p1x + 1, p1y + 1, p1w - 2, p1h - 2);
+      ctx.clip();
 
-      // Adélka vpravo na fotce 1 (dlouhé tmavě hnědé vlasy s pěšinkou, milý úsměv)
-      const g1x = p1x + 21;
-      const g1y = p1y + 5;
-      ctx.fillStyle = "#3b2317";
-      ctx.fillRect(g1x + 1, g1y, 12, 18);
-      ctx.fillRect(g1x, g1y + 3, 14, 16);
-      ctx.fillStyle = "#543322";
-      ctx.fillRect(g1x + 2, g1y + 1, 3, 5);
-      // Obličej
-      ctx.fillStyle = "#f4c8ad";
-      ctx.fillRect(g1x + 3, g1y + 3, 8, 9);
-      ctx.fillStyle = "#3a2012";
-      ctx.fillRect(g1x + 4, g1y + 6, 1, 1);
-      ctx.fillRect(g1x + 8, g1y + 6, 1, 1);
-      ctx.fillStyle = "#c96d75";
-      ctx.fillRect(g1x + 5, g1y + 9, 3, 1);
-      // Bunda dole
-      ctx.fillStyle = "#1e2430";
-      ctx.fillRect(g1x + 1, g1y + 15, 13, p1h - 21);
+      const b1x = p1x + 7;
+      const b1y = p1y + 7; // řádek 1 spritu začíná na p1y + 8 (18 px do p1y + 26, bez nožů bruslí)
+      const g1x = p1x + 20;
+      const g1y = p1y + 9; // Adélka o kousek nižší vedle něj, stejně jako na 01.jpg i v lednové hře
+
+      ctx.drawImage(boyJanSprite, 0, 0, 10, 19, b1x, b1y, 10, 19);
+      ctx.drawImage(girlJanSprite, 0, 0, 10, 17, g1x, g1y, 10, 17);
+
+      // Spojené paže mezi námi jako v lednové hře
+      pxLine(ctx, b1x + 9, b1y + 11, b1x + 11, b1y + 13, "#0f0c16");
+      pxLine(ctx, b1x + 9, b1y + 12, b1x + 11, b1y + 14, BOY_PAL.J);
+      pxLine(ctx, g1x, g1y + 10, b1x + 12, b1y + 13, "#0f0c16");
+      pxLine(ctx, g1x, g1y + 11, b1x + 12, b1y + 14, GIRL_PAL.J);
+      ctx.fillStyle = "#f6cfae";
+      ctx.fillRect(b1x + 11, b1y + 13, 2, 2);
+      ctx.restore();
 
       /* --- 2. PŘEKRÝVAJÍCÍ PRAVÁ DOLNÍ FOTKA Z 01.JPG (držíme se za ruce před cihlovou zdí s nápisem) --- */
       const p2x = x + 31;
@@ -269,44 +260,35 @@ export default function DeskCalendarHome() {
       ctx.fillRect(p2x + 25, p2y + 2, 4, 2);
       ctx.fillRect(p2x + 29, p2y + 1, 3, 2);
 
-      // Luky vlevo na fotce 2 (brýle, černá bunda a bílé tričko)
-      ctx.fillStyle = "#4a2e1d";
-      ctx.fillRect(p2x + 3, p2y + 1, 11, 5);
-      ctx.fillStyle = "#f2c4a2";
-      ctx.fillRect(p2x + 4, p2y + 5, 9, 8);
-      ctx.fillStyle = "#1b1c24";
-      ctx.fillRect(p2x + 5, p2y + 6, 3, 2);
-      ctx.fillRect(p2x + 9, p2y + 7, 3, 2);
-      ctx.fillStyle = "#c46b6b";
-      ctx.fillRect(p2x + 7, p2y + 10, 3, 1);
-      // Černá bunda + bílé tričko
-      ctx.fillStyle = "#20232e";
-      ctx.fillRect(p2x + 1, p2y + 13, 16, 14);
-      ctx.fillStyle = "#f5f6fa";
-      ctx.fillRect(p2x + 4, p2y + 14, 7, 10);
+      // My dva na fotce 2 (stejné pixel-art sprity z lednové hry + naše spojené ruce uprostřed)
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(p2x + 1, p2y + 1, p2w - 2, p2h - 2);
+      ctx.clip();
 
-      // Adélka vpravo na fotce 2 (dlouhé hnědé vlasy, roztomilý škleb/pusinka)
-      ctx.fillStyle = "#4d2f1e";
-      ctx.fillRect(p2x + 28, p2y + 3, 13, 20);
-      ctx.fillStyle = "#6e442b";
-      ctx.fillRect(p2x + 29, p2y + 4, 3, 10);
-      ctx.fillStyle = "#f4c7a9";
-      ctx.fillRect(p2x + 30, p2y + 6, 8, 9);
-      ctx.fillStyle = "#3b2114";
-      ctx.fillRect(p2x + 31, p2y + 9, 2, 1);
-      ctx.fillRect(p2x + 35, p2y + 9, 2, 1);
-      ctx.fillStyle = "#cf6c74";
-      ctx.fillRect(p2x + 33, p2y + 12, 3, 2);
-      ctx.fillStyle = "#1d2029";
-      ctx.fillRect(p2x + 28, p2y + 17, 14, 10);
+      const b2x = p2x + 4;
+      const b2y = p2y + 7;
+      const g2x = p2x + 27;
+      const g2y = p2y + 9;
 
-      // Naše spojené ruce v popředí uprostřed fotky 2!
-      ctx.fillStyle = "#f6cfb2";
-      ctx.fillRect(p2x + 17, p2y + 17, 9, 9);
+      ctx.drawImage(boyJanWhiteTeeSprite, 0, 0, 10, 19, b2x, b2y, 10, 19);
+      ctx.drawImage(girlJanSprite, 0, 0, 10, 17, g2x, g2y, 10, 17);
+
+      // Paže v černých bundách směřující k našim spojeným rukám uprostřed
+      pxLine(ctx, b2x + 9, b2y + 11, p2x + 18, p2y + 19, "#0f0c16");
+      pxLine(ctx, b2x + 9, b2y + 12, p2x + 18, p2y + 20, BOY_PAL.J);
+      pxLine(ctx, g2x, g2y + 10, p2x + 22, p2y + 19, "#0f0c16");
+      pxLine(ctx, g2x, g2y + 11, p2x + 22, p2y + 20, GIRL_PAL.J);
+
+      // Naše spojené ruce v popředí uprostřed fotky 2 s pixelovým obrysem
+      ctx.fillStyle = "#0f0c16";
+      ctx.fillRect(p2x + 17, p2y + 17, 7, 6);
+      ctx.fillStyle = "#f6cfae";
+      ctx.fillRect(p2x + 18, p2y + 18, 5, 4);
       ctx.fillStyle = "#dfa887";
-      ctx.fillRect(p2x + 18, p2y + 16, 2, 3);
-      ctx.fillRect(p2x + 21, p2y + 16, 2, 3);
-      ctx.fillRect(p2x + 24, p2y + 17, 2, 3);
+      ctx.fillRect(p2x + 19, p2y + 18, 1, 2);
+      ctx.fillRect(p2x + 21, p2y + 18, 1, 2);
+      ctx.restore();
 
       // Zaoblení rohů obou fotek 1px bílým papírem
       ctx.fillStyle = "#fcfbf7";
@@ -458,55 +440,77 @@ export default function DeskCalendarHome() {
       ctx.fillRect(bx + 2, by + 1, 1, 1);
     };
 
-    // Pixel-art ledová káva (Eiskaffee) ve vysoké sklenici s ledem a brčkem (vpravo na stole)
+    // Pixel-art modrý karton Hochwald Eiskaffee (Tetra Pak krabice vpravo na stole)
     const drawEiskaffeeProp = (ex: number, deskY: number) => {
-      const gh = 21;
-      const gw = 11;
-      const gy = deskY - gh + 1;
+      const cw = 13;
+      const ch = 22;
+      const cy = deskY - ch + 1;
 
-      // Stín pod sklenicí
-      ctx.fillStyle = "rgba(18, 8, 3, 0.38)";
-      ctx.fillRect(ex, deskY + 1, gw + 2, 2);
+      // Stín pod krabicí na stole
+      ctx.fillStyle = "rgba(18, 8, 3, 0.42)";
+      ctx.fillRect(ex - 1, deskY + 1, cw + 3, 2);
 
-      // Brčko vykukující ze sklenice šikmo doprava
+      // Bílé šroubovací víčko nahoře na Tetra Pak kartonu
       ctx.fillStyle = "#1f1109";
-      ctx.fillRect(ex + 6, gy - 6, 3, 7);
-      ctx.fillRect(ex + 8, gy - 7, 3, 2);
-      ctx.fillStyle = "#d94b4b";
-      ctx.fillRect(ex + 7, gy - 5, 1, 6);
-      ctx.fillRect(ex + 8, gy - 6, 2, 1);
+      ctx.fillRect(ex + 2, cy - 3, 5, 3);
+      ctx.fillStyle = "#f5f9ff";
+      ctx.fillRect(ex + 3, cy - 2, 3, 2);
+      ctx.fillStyle = "#cbdcf0";
+      ctx.fillRect(ex + 5, cy - 2, 1, 2);
 
-      // Tmavý obrys vysoké sklenice
+      // Horní šikmý sklad Tetra Pak krabice
       ctx.fillStyle = "#1f1109";
-      ctx.fillRect(ex, gy, gw, gh);
+      ctx.fillRect(ex + 1, cy - 1, cw - 2, 2);
+      ctx.fillRect(ex, cy, cw, ch);
 
-      // Spodní mléčná vrstva
-      ctx.fillStyle = "#f5ead6";
-      ctx.fillRect(ex + 1, gy + 13, gw - 2, 6);
-      // Střední karamelově promíchaná káva s mlékem
-      ctx.fillStyle = "#b87e4f";
-      ctx.fillRect(ex + 1, gy + 8, gw - 2, 5);
-      ctx.fillStyle = "#8a532b";
-      ctx.fillRect(ex + 2, gy + 7, gw - 4, 3);
-      // Horní tmavé espresso + studená pěna
-      ctx.fillStyle = "#4a2713";
-      ctx.fillRect(ex + 1, gy + 3, gw - 2, 5);
-      ctx.fillStyle = "#fbf2e3";
-      ctx.fillRect(ex + 1, gy + 1, gw - 2, 2);
+      // Horní světle modrá plocha kartonu (přeložený vršek)
+      ctx.fillStyle = "#6bb5f5";
+      ctx.fillRect(ex + 1, cy, cw - 2, 2);
 
-      // Kostky ledu plovoucí uvnitř sklenice
-      ctx.fillStyle = "#fffdf9";
-      ctx.fillRect(ex + 3, gy + 4, 3, 3);
-      ctx.fillRect(ex + 6, gy + 9, 3, 3);
-      ctx.fillStyle = "#cfe8f7";
-      ctx.fillRect(ex + 5, gy + 6, 1, 1);
-      ctx.fillRect(ex + 8, gy + 11, 1, 1);
+      // Pravá 3D boční hrana krabice (tmavší královská modrá)
+      ctx.fillStyle = "#0f3f82";
+      ctx.fillRect(ex + cw - 3, cy + 2, 2, ch - 3);
 
-      // Tlusté skleněné dno a lesk vysoké sklenice
-      ctx.fillStyle = "#d8ebf5";
-      ctx.fillRect(ex + 1, gy + gh - 2, gw - 2, 1);
+      // Hlavní přední stěna modrého kartonu Hochwald Eiskaffee
+      const fw = cw - 4; // 9px šířka čelní etikety
+      ctx.fillStyle = "#175bb5";
+      ctx.fillRect(ex + 1, cy + 2, fw, ch - 3);
+
+      // Světle modrý ledový přechod v horní části etikety + jemný lesk hrany
+      ctx.fillStyle = "#3a89e6";
+      ctx.fillRect(ex + 1, cy + 2, fw, 5);
+      ctx.fillStyle = "#82c5ff";
+      ctx.fillRect(ex + 1, cy + 2, 1, ch - 3);
+
+      // Drobné červeno-bílé logo Hochwald nahoře uprostřed
+      ctx.fillStyle = "#d42c34";
+      ctx.fillRect(ex + 4, cy + 3, 3, 2);
       ctx.fillStyle = "#ffffff";
-      ctx.fillRect(ex + 2, gy + 2, 1, gh - 5);
+      ctx.fillRect(ex + 5, cy + 3, 1, 1);
+
+      // Výrazný bílý pruh nápisu "EISKAFFEE" s modro-tmavým písmem
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(ex + 1, cy + 7, fw, 4);
+      ctx.fillStyle = "#1554a6";
+      ctx.fillRect(ex + 2, cy + 8, 2, 2);
+      ctx.fillStyle = "#1f1612";
+      ctx.fillRect(ex + 5, cy + 8, 4, 2);
+
+      // Obrázek sklenice ledové kávy se šlehačkou na spodní polovině modrého kartonu
+      // Krémová šlehačka nahoře na obrázku
+      ctx.fillStyle = "#fff6e5";
+      ctx.fillRect(ex + 4, cy + 12, 3, 2);
+      ctx.fillRect(ex + 3, cy + 13, 5, 1);
+      // Vrstvená ledová káva (espresso + mléčná káva)
+      ctx.fillStyle = "#5c3016";
+      ctx.fillRect(ex + 3, cy + 14, 5, 3);
+      ctx.fillStyle = "#9c6338";
+      ctx.fillRect(ex + 3, cy + 17, 5, 2);
+      ctx.fillStyle = "#e6cfa8";
+      ctx.fillRect(ex + 4, cy + 15, 2, 1);
+      // Světle modrý podstavec skleničky / ledový akcent dole
+      ctx.fillStyle = "#bfe3ff";
+      ctx.fillRect(ex + 3, cy + 19, 5, 1);
     };
 
     let t = 0;

@@ -18,6 +18,7 @@ import {
   rand,
 } from "@/components/games/shared/pixelArt";
 import {
+  DevSkipButton,
   GameEndOverlay,
   GameIntroCard,
   GameTopBar,
@@ -38,7 +39,8 @@ import {
 const W = 160;
 const WORLD_W = 280;
 const WORLD_H = 340;
-const TARGET_CONNECTED_SEC = 300; // 5:00
+const TARGET_CONNECTED_SEC = 150; // 2:30
+const FINAL_MINUTE_SEC = 60; // posledních 1:00 -> striktně 1 aktivní zóna signálu
 const MAX_LOST_SEC = 30;
 const JOY_RADIUS = 34;
 
@@ -60,6 +62,8 @@ interface SignalZone {
   ty: number;
   radius: number;
   shiftT: number;
+  age: number;
+  maxLife: number;
 }
 
 const CAMPSITE_OBSTACLES: ObstacleRect[] = [
@@ -91,6 +95,61 @@ function formatMMSS(sec: number): string {
   return `${m}:${r < 10 ? "0" : ""}${r}`;
 }
 
+function isSpotBlocked(nx: number, ny: number): boolean {
+  const pad = 8;
+  for (const ob of CAMPSITE_OBSTACLES) {
+    if (
+      nx + pad > ob.x &&
+      nx - pad < ob.x + ob.w &&
+      ny + pad > ob.y &&
+      ny - pad < ob.y + ob.h
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function pickValidSignalSpot(avoidX?: number, avoidY?: number): {
+  x: number;
+  y: number;
+} {
+  let best = { x: rand(36, WORLD_W - 36), y: rand(46, WORLD_H - 36) };
+  for (let i = 0; i < 18; i++) {
+    const cx = rand(34, WORLD_W - 34);
+    const cy = rand(44, WORLD_H - 34);
+    if (isSpotBlocked(cx, cy)) continue;
+    best = { x: cx, y: cy };
+    if (
+      avoidX === undefined ||
+      avoidY === undefined ||
+      Math.hypot(cx - avoidX, cy - avoidY) >= 72
+    ) {
+      return best;
+    }
+  }
+  return best;
+}
+
+function createRandomSignalZone(
+  progress: number,
+  avoidX?: number,
+  avoidY?: number
+): SignalZone {
+  const start = pickValidSignalSpot(avoidX, avoidY);
+  const target = pickValidSignalSpot(start.x, start.y);
+  return {
+    x: start.x,
+    y: start.y,
+    tx: target.x,
+    ty: target.y,
+    radius: Math.round(rand(50, 60) - progress * 5),
+    shiftT: rand(4.5, 8.5),
+    age: 0,
+    maxLife: rand(12, 18) - progress * 3,
+  };
+}
+
 interface JuneState {
   H: number;
   t: number;
@@ -103,6 +162,7 @@ interface JuneState {
   joyY: number; // -1..1
   keys: { up: boolean; down: boolean; left: boolean; right: boolean };
   zones: SignalZone[];
+  secondZoneSpawnT: number;
   bars: number; // 0..4
   connectedSec: number;
   lostSec: number;
@@ -144,9 +204,28 @@ export default function JuneGame({ month }: { month: MonthData }) {
       joyY: 0,
       keys: { up: false, down: false, left: false, right: false },
       zones: [
-        { x: 140, y: 175, tx: 210, ty: 95, radius: 66, shiftT: 9 },
-        { x: 75, y: 260, tx: 95, ty: 120, radius: 56, shiftT: 13 },
+        {
+          x: 140,
+          y: 175,
+          tx: 210,
+          ty: 95,
+          radius: 58,
+          shiftT: 6,
+          age: 0,
+          maxLife: 15,
+        },
+        {
+          x: 75,
+          y: 260,
+          tx: 95,
+          ty: 120,
+          radius: 54,
+          shiftT: 8,
+          age: 4,
+          maxLife: 18,
+        },
       ],
+      secondZoneSpawnT: 6,
       bars: 3,
       connectedSec: 0,
       lostSec: 0,
@@ -224,21 +303,81 @@ export default function JuneGame({ month }: { month: MonthData }) {
       if (!collides(tryX, S.py)) S.px = tryX;
       if (!collides(S.px, tryY)) S.py = tryY;
 
-      // Pohyb a přesouvání zón mobilního signálu v kempu
+      // Dynamická obtížnost: zóny se postupně hýbou rychleji, periodicky slábnou/mizí a objevují se jinde
+      const progress = clamp(S.connectedSec / TARGET_CONNECTED_SEC, 0, 1);
+      const remainingSec = TARGET_CONNECTED_SEC - S.connectedSec;
+      const inFinalMinute = remainingSec <= FINAL_MINUTE_SEC;
+      const driftSpeed = 16 + progress * 22;
+
+      // V poslední minutě (<= 1:00 do výhry) smí být aktivní STRIKTNĚ 1 zóna signálu
+      if (inFinalMinute && S.zones.length > 1) {
+        S.zones.sort(
+          (a, b) =>
+            Math.hypot(a.x - S.px, a.y - S.py) -
+            Math.hypot(b.x - S.px, b.y - S.py)
+        );
+        S.zones = [S.zones[0]];
+      }
+
+      let lastExpiredSpot: { x: number; y: number } | null = null;
+      const survivingZones: SignalZone[] = [];
+
       for (const z of S.zones) {
+        z.age += dt;
+        if (z.age >= z.maxLife) {
+          lastExpiredSpot = { x: z.x, y: z.y };
+          continue;
+        }
+
         const dx = z.tx - z.x;
         const dy = z.ty - z.y;
         const d = Math.hypot(dx, dy);
         if (d > 2) {
-          const driftSpeed = 13.5;
-          z.x += (dx / d) * driftSpeed * dt;
-          z.y += (dy / d) * driftSpeed * dt;
+          z.x = clamp(z.x + (dx / d) * driftSpeed * dt, 24, WORLD_W - 24);
+          z.y = clamp(z.y + (dy / d) * driftSpeed * dt, 32, WORLD_H - 24);
         }
         z.shiftT -= dt;
         if (z.shiftT <= 0 || d <= 2.5) {
-          z.tx = rand(36, WORLD_W - 36);
-          z.ty = rand(44, WORLD_H - 36);
-          z.shiftT = rand(7, 13);
+          const nextTarget = pickValidSignalSpot(z.x, z.y);
+          z.tx = nextTarget.x;
+          z.ty = nextTarget.y;
+          z.shiftT = rand(4, 8.5) * (1 - progress * 0.3);
+        }
+        survivingZones.push(z);
+      }
+
+      S.zones = survivingZones;
+
+      if (inFinalMinute) {
+        // Striktně 1 aktivní zóna: jakmile zmizí, okamžitě se spawne 1 nová jinde na mapě
+        if (S.zones.length === 0) {
+          S.zones = [
+            createRandomSignalZone(
+              progress,
+              lastExpiredSpot?.x ?? S.px,
+              lastExpiredSpot?.y ?? S.py
+            ),
+          ];
+        }
+      } else {
+        // Normální fáze (> 1:00 do konce): minimálně 1 a maximálně 2 aktivní zóny
+        if (S.zones.length === 0) {
+          S.zones.push(
+            createRandomSignalZone(
+              progress,
+              lastExpiredSpot?.x ?? S.px,
+              lastExpiredSpot?.y ?? S.py
+            )
+          );
+          S.secondZoneSpawnT = rand(4.5, 8.5);
+        } else if (S.zones.length === 1) {
+          S.secondZoneSpawnT -= dt;
+          if (S.secondZoneSpawnT <= 0) {
+            S.zones.push(
+              createRandomSignalZone(progress, S.zones[0].x, S.zones[0].y)
+            );
+            S.secondZoneSpawnT = rand(5, 9.5);
+          }
         }
       }
 
@@ -342,12 +481,24 @@ export default function JuneGame({ month }: { month: MonthData }) {
       ctx.fillStyle = "#5c3a21";
       ctx.fillRect(143, 10, 1, 12);
 
-      // Jemné vlnění signálu v místech hotspotů (pomáhá orientaci v kempu!)
+      // Jemné vlnění signálu v místech hotspotů (slábne a bliká těsně před zmizením zóny!)
       for (const z of S.zones) {
-        const pulseR = Math.round(10 + ((S.t * 18) % Math.max(18, z.radius - 12)));
-        ctx.fillStyle = "rgba(155, 242, 168, 0.13)";
-        pxDisc(ctx, z.x, z.y, Math.round(z.radius * 0.55), "rgba(155, 242, 168, 0.09)");
-        ctx.fillStyle = "rgba(190, 255, 198, 0.28)";
+        const remLife = Math.max(0, z.maxLife - z.age);
+        const fade = remLife < 2.6 ? clamp(remLife / 2.6, 0.15, 1) : 1;
+        const fadingWarn = remLife < 2.6;
+        const pulseR = Math.round(10 + ((S.t * 20) % Math.max(18, z.radius - 12)));
+        pxDisc(
+          ctx,
+          Math.round(z.x),
+          Math.round(z.y),
+          Math.round(z.radius * 0.55),
+          fadingWarn
+            ? `rgba(255, 214, 102, ${(0.12 * fade).toFixed(2)})`
+            : `rgba(155, 242, 168, ${(0.09 * fade).toFixed(2)})`
+        );
+        ctx.fillStyle = fadingWarn
+          ? `rgba(255, 230, 128, ${(0.38 * fade).toFixed(2)})`
+          : `rgba(190, 255, 198, ${(0.28 * fade).toFixed(2)})`;
         for (let a = 0; a < 16; a++) {
           const ang = (a / 16) * Math.PI * 2;
           ctx.fillRect(
@@ -417,7 +568,7 @@ export default function JuneGame({ month }: { month: MonthData }) {
       ctx.fillRect(bx + spr.width + 1, by + 6, 1, 3);
 
       // Šipka kompasu k nejbližšímu signálu, když signál vypadne!
-      if (S.bars < 2) {
+      if (S.bars < 2 && S.zones.length > 0) {
         let nearest = S.zones[0];
         let bestD = 9999;
         for (const z of S.zones) {
@@ -586,15 +737,50 @@ export default function JuneGame({ month }: { month: MonthData }) {
     S.lostSec = 0;
     S.bars = 3;
     S.zones = [
-      { x: 140, y: 175, tx: 210, ty: 95, radius: 66, shiftT: 9 },
-      { x: 75, y: 260, tx: 95, ty: 120, radius: 56, shiftT: 13 },
+      {
+        x: 140,
+        y: 175,
+        tx: 210,
+        ty: 95,
+        radius: 58,
+        shiftT: 6,
+        age: 0,
+        maxLife: 15,
+      },
+      createRandomSignalZone(0, 140, 175),
     ];
+    S.secondZoneSpawnT = 6;
     S.phase = "playing";
     setKnobOffset({ x: 0, y: 0 });
     setBarsUI(3);
     setConnectedUI(0);
     setLostUI(0);
     setPhase("playing");
+  };
+
+  const handleDevSkip = () => {
+    const S = stateRef.current;
+    if (!S) return;
+    if (S.phase === "intro" || S.phase === "lost") {
+      startGame();
+      return;
+    }
+    if (S.phase === "playing") {
+      const finalMinuteThreshold = TARGET_CONNECTED_SEC - 60;
+      if (S.connectedSec < finalMinuteThreshold) {
+        S.connectedSec = finalMinuteThreshold + 2;
+        S.lostSec = 0;
+        setConnectedUI(S.connectedSec);
+        setLostUI(0);
+      } else {
+        S.connectedSec = TARGET_CONNECTED_SEC;
+        S.lostSec = 0;
+        S.phase = "won";
+        setConnectedUI(TARGET_CONNECTED_SEC);
+        setLostUI(0);
+        setPhase("won");
+      }
+    }
   };
 
   const isSignalLost = barsUI < 2;
@@ -615,12 +801,14 @@ export default function JuneGame({ month }: { month: MonthData }) {
         <GameTopBar
           month={month}
           icon="📶"
-          stat={`${formatMMSS(connectedUI)} / 5:00`}
+          stat={`${formatMMSS(connectedUI)} / 2:30`}
           progress={
             phase !== "intro" ? connectedUI / TARGET_CONNECTED_SEC : undefined
           }
           progressColor={isSignalLost ? "#d94848" : "#4ea858"}
         />
+
+        <DevSkipButton onSkip={handleDevSkip} hidden={phase === "won"} />
 
         {/* Ukazatel čárek signálu nahoře + varování při výpadku */}
         {phase === "playing" && (
@@ -717,7 +905,7 @@ export default function JuneGame({ month }: { month: MonthData }) {
               "🕹️ Joystickem se pohybuješ po kempu a hledáš signál.",
               "📡 Německý signál si dělá co chce a pořád cestuje – sleduj signál nahoře",
               "⚠️ Když nám signál vypadne na víc než 30 vteřin v kuse, hovor se zavěsí!",
-              "📞 Vydrž na hovoru aspoň 5 minut ♥",
+              "📞 Vydrž na hovoru aspoň 2 a půl minuty ♥",
             ]}
             startLabel="Zavolat si!"
             onStart={startGame}

@@ -3,7 +3,17 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { MonthData } from "@/data/months";
-import { unlockAchievement } from "@/lib/achievements";
+import {
+  unlockAchievement,
+  useUnlockedAchievements,
+} from "@/lib/achievements";
+import { useDevUnlocked } from "@/lib/devMode";
+import {
+  DevSkipButton,
+  GameDifficultyBadge,
+  saveEndlessBestScore,
+  useEndlessBestScore,
+} from "@/components/games/shared/GameOverlays";
 
 /* =====================================================================
    LEDEN – Naše bruslení (pixel art)
@@ -474,6 +484,8 @@ interface Game {
   armT: number;
   breakT: number;
   hearts: number;
+  endless: boolean;
+  elapsed: number;
   phase: Phase;
   cutT: number;
   burstT: number;
@@ -500,6 +512,8 @@ function createGame(): Game {
     armT: 0,
     breakT: 0,
     hearts: 0,
+    endless: false,
+    elapsed: 0,
     phase: "intro",
     cutT: 0,
     burstT: 0,
@@ -575,6 +589,12 @@ export default function SkatingGame({ month }: { month: MonthData }) {
 
   const [phase, setPhase] = useState<Phase>("intro");
   const [hearts, setHearts] = useState(0);
+  const [isEndless, setIsEndless] = useState(false);
+
+  const endlessBest = useEndlessBestScore(month.slug);
+  const unlocked = useUnlockedAchievements();
+  const devUnlocked = useDevUnlocked();
+  const canPlayEndless = unlocked.includes(month.slug) || devUnlocked;
 
   // Pixel-art portrét nás dvou zepředu na úvodní kartičce (černé bundy, džíny, hnědé/modré oči)
   useEffect(() => {
@@ -679,6 +699,9 @@ export default function SkatingGame({ month }: { month: MonthData }) {
         n.vx = n.x + n.w / 2 < G.cx ? -30 : 30;
         spawnHeart(G.cx - 3, G.PY - 30, "broken");
         vibrate(80);
+        if (G.endless) {
+          saveEndlessBestScore(month.slug, G.hearts);
+        }
         setPhase("gameover");
         return;
       }
@@ -688,7 +711,9 @@ export default function SkatingGame({ month }: { month: MonthData }) {
         setHearts(G.hearts);
         spawnHeart(G.cx - 3, G.PY - 30);
         vibrate(15);
-        if (G.hearts >= GOAL) {
+        if (G.endless) {
+          saveEndlessBestScore(month.slug, G.hearts);
+        } else if (G.hearts >= GOAL) {
           G.phase = "cutscene";
           G.cutT = 0;
           setPhase("cutscene");
@@ -713,13 +738,27 @@ export default function SkatingGame({ month }: { month: MonthData }) {
       }
 
       if (G.phase === "playing") {
-        G.speed = 38 + G.hearts * 0.9;
+        G.elapsed += dt;
+        if (G.endless) {
+          G.speed = 40 + G.elapsed * 1.15 + G.hearts * 0.85;
+        } else {
+          G.speed = 38 + G.hearts * 0.9;
+        }
         G.scroll += G.speed * dt;
 
         G.spawnT -= dt;
         if (G.spawnT <= 0) {
-          G.npcs.push(makeNpc(G));
-          G.spawnT = rand(0.8, 1.3) * (1 - (G.hearts / GOAL) * 0.35);
+          const npc = makeNpc(G);
+          if (G.endless) {
+            npc.speed *= 1 + Math.min(1.3, G.elapsed * 0.008);
+          }
+          G.npcs.push(npc);
+          if (G.endless) {
+            const ramp = Math.min(0.72, G.elapsed * 0.0075 + G.hearts * 0.008);
+            G.spawnT = rand(0.76, 1.24) * (1 - ramp);
+          } else {
+            G.spawnT = rand(0.8, 1.3) * (1 - (G.hearts / GOAL) * 0.35);
+          }
         }
         G.breakT = Math.max(0, G.breakT - dt);
       }
@@ -1222,7 +1261,7 @@ export default function SkatingGame({ month }: { month: MonthData }) {
     if (dragRef.current?.id === e.pointerId) dragRef.current = null;
   };
 
-  const startGame = () => {
+  const startGame = (endlessMode = false) => {
     const G = gameRef.current;
     if (!G) return;
     dragRef.current = null;
@@ -1231,18 +1270,55 @@ export default function SkatingGame({ month }: { month: MonthData }) {
     G.npcs = [];
     G.particles = [];
     G.hearts = 0;
+    G.endless = endlessMode;
+    G.elapsed = 0;
     G.breakT = 0;
     G.armT = 0;
     G.cutT = 0;
     G.burstT = 0;
     G.kissed = false;
     G.spawnT = 0.8;
-    G.speed = 38;
+    G.speed = endlessMode ? 40 : 38;
     G.cx = W / 2;
     G.targetCx = W / 2;
     G.phase = "playing";
+    setIsEndless(endlessMode);
     setHearts(0);
     setPhase("playing");
+  };
+
+  const handleDevSkip = () => {
+    const G = gameRef.current;
+    if (!G) return;
+    if (G.phase === "intro" || G.phase === "gameover") {
+      startGame(false);
+      return;
+    }
+    if (G.phase === "playing") {
+      dragRef.current = null;
+      G.endless = false;
+      setIsEndless(false);
+      G.hearts = GOAL;
+      G.cutT = 0;
+      G.phase = "cutscene";
+      setHearts(GOAL);
+      setPhase("cutscene");
+      unlockAchievement(month.slug);
+      return;
+    }
+    if (G.phase === "cutscene") {
+      if (G.cutT < KISS_START) {
+        G.cutT = KISS_START + 0.05;
+        G.particles = [];
+        G.npcs = [];
+      } else {
+        G.kissed = true;
+        G.cutT = KISS_START + 3.0;
+        G.phase = "done";
+        setPhase("done");
+        unlockAchievement(month.slug);
+      }
+    }
   };
 
   const progress = Math.min(1, hearts / GOAL);
@@ -1278,17 +1354,21 @@ export default function SkatingGame({ month }: { month: MonthData }) {
               {month.name} ⛸️
             </span>
             <span className="font-pixel-title min-w-[4.7rem] border-2 border-[#211109] bg-[#f7edd8] px-2 py-1 text-center text-[11px] font-bold tabular-nums text-[#2b190e] shadow-[2px_2px_0_#140a05]">
-              ♥ {hearts}/{GOAL}
+              {isEndless ? `♥ ${hearts}` : `♥ ${hearts}/${GOAL}`}
             </span>
           </div>
 
-          <div className="mt-2 h-2.5 w-full border-2 border-[#211109] bg-[#362116] p-[1px] shadow-[2px_2px_0_#140a05]">
-            <div
-              className="h-full bg-[#d45555] transition-[width] duration-200"
-              style={{ width: `${progress * 100}%` }}
-            />
-          </div>
+          {!isEndless && (
+            <div className="mt-2 h-2.5 w-full border-2 border-[#211109] bg-[#362116] p-[1px] shadow-[2px_2px_0_#140a05]">
+              <div
+                className="h-full bg-[#d45555] transition-[width] duration-200"
+                style={{ width: `${progress * 100}%` }}
+              />
+            </div>
+          )}
         </div>
+
+        <DevSkipButton onSkip={handleDevSkip} hidden={phase === "done"} />
 
         {/* Úvod – v ich-formě a pixel-art stylu kartičky */}
         {phase === "intro" && (
@@ -1302,6 +1382,7 @@ export default function SkatingGame({ month }: { month: MonthData }) {
                   <h1 className="mt-0.5 text-xl font-bold text-[#2b190e]">
                     Lednové bruslení ⛸️
                   </h1>
+                  <GameDifficultyBadge monthSlug={month.slug} />
                 </div>
                 <canvas
                   ref={badgeRef}
@@ -1326,13 +1407,37 @@ export default function SkatingGame({ month }: { month: MonthData }) {
                 </li>
               </ul>
 
-              <button
-                type="button"
-                onClick={startGame}
-                className="pixel-btn-play font-pixel-title mt-4 flex w-full min-h-[48px] items-center justify-center text-sm font-bold uppercase tracking-widest"
-              >
-                Jedeme!
-              </button>
+              {canPlayEndless ? (
+                <div className="mt-4">
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => startGame(false)}
+                      className="pixel-btn-play font-pixel-title touch-manipulation flex min-h-[48px] items-center justify-center px-2.5 text-xs font-bold uppercase tracking-wider"
+                    >
+                      Jedeme!
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startGame(true)}
+                      className="pixel-btn-paper font-pixel-title touch-manipulation flex min-h-[48px] items-center justify-center px-2.5 text-xs font-bold uppercase tracking-wider text-[#2b190e]"
+                    >
+                      Nekonečná hra
+                    </button>
+                  </div>
+                  <p className="font-pixel-title mt-2 text-center text-[11px] font-bold uppercase tracking-wider text-[#8e3333]">
+                    Rekord: {endlessBest}
+                  </p>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => startGame(false)}
+                  className="pixel-btn-play font-pixel-title mt-4 flex w-full min-h-[48px] items-center justify-center text-sm font-bold uppercase tracking-widest"
+                >
+                  Jedeme!
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -1341,13 +1446,18 @@ export default function SkatingGame({ month }: { month: MonthData }) {
         {phase === "gameover" && (
           <div className="animate-fade-in absolute inset-0 flex items-center justify-center bg-[#140a05]/55 p-4">
             <div className="animate-sheet-up pixel-paper w-full p-5 text-center">
+              {isEndless && (
+                <span className="font-pixel-title mb-2.5 inline-block border-2 border-[#24130b] bg-[#efe0c0] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest text-[#8e3333]">
+                  Skóre: ♥ {hearts} • Rekord: {endlessBest}
+                </span>
+              )}
               <p className="text-2xl font-bold text-[#2b190e]">
                 Bez tebe nejedu! 💔
               </p>
               <div className="mt-5 flex gap-2.5">
                 <button
                   type="button"
-                  onClick={startGame}
+                  onClick={() => startGame(isEndless)}
                   className="pixel-btn-play font-pixel-title flex-1 whitespace-nowrap px-3 py-3 text-xs font-bold uppercase tracking-wider"
                 >
                   Zkusíme znovu
@@ -1373,7 +1483,7 @@ export default function SkatingGame({ month }: { month: MonthData }) {
               <div className="mt-3.5 flex gap-2.5">
                 <button
                   type="button"
-                  onClick={startGame}
+                  onClick={() => startGame(false)}
                   className="pixel-btn-paper font-pixel-title flex-1 px-3 py-2.5 text-xs font-bold uppercase tracking-wider"
                 >
                   Znovu

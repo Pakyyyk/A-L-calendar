@@ -468,7 +468,11 @@ export default function MonthCardView({ month }: MonthCardViewProps) {
                   src={incomingMonth.image}
                   alt=""
                   draggable={false}
-                  className="max-h-[calc(100dvh-14.2rem)] max-w-full object-contain"
+                  className={`${
+                    incomingMonth.slug === "brezen"
+                      ? "max-h-[calc(100dvh-18.2rem)]"
+                      : "max-h-[calc(100dvh-14.2rem)]"
+                  } max-w-full object-contain`}
                 />
               </div>
             </div>
@@ -485,7 +489,11 @@ export default function MonthCardView({ month }: MonthCardViewProps) {
                 src={currentMonth.image}
                 alt={`Náš kalendář A+L – ${currentMonth.name}`}
                 draggable={false}
-                className="pointer-events-none max-h-[calc(100dvh-14.2rem)] max-w-full object-contain"
+                className={`pointer-events-none ${
+                  currentMonth.slug === "brezen"
+                    ? "max-h-[calc(100dvh-18.2rem)]"
+                    : "max-h-[calc(100dvh-14.2rem)]"
+                } max-w-full object-contain`}
               />
             </div>
           </div>
@@ -525,6 +533,23 @@ export default function MonthCardView({ month }: MonthCardViewProps) {
                 🔒
               </span>
               <p className="font-medium text-[#2d1b10]">{lockMessage}</p>
+            </div>
+          )}
+
+          {currentMonth.slug === "brezen" && (
+            <div
+              role="alert"
+              className="pixel-warning mb-2 flex items-start gap-2.5 p-3 text-xs leading-snug"
+            >
+              <span
+                aria-hidden="true"
+                className="font-pixel-title shrink-0 border-2 border-[#24130b] bg-[#f2b705] px-1.5 py-0.5 text-xs font-bold text-[#24130b]"
+              >
+                !
+              </span>
+              <p className="font-bold text-[#2b1808]">
+                tahle hra má náš osobní obsah – raději ji nehraj před rodiči 😄
+              </p>
             </div>
           )}
 

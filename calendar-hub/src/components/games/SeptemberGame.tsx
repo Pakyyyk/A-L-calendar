@@ -10,6 +10,7 @@ import {
   rand,
 } from "@/components/games/shared/pixelArt";
 import {
+  DevSkipButton,
   GameEndOverlay,
   GameIntroCard,
   GameTopBar,
@@ -575,6 +576,23 @@ export default function SeptemberGame({ month }: { month: MonthData }) {
     setPhase("playing");
   };
 
+  const handleDevSkip = () => {
+    const S = stateRef.current;
+    if (S.phase === "intro") {
+      startGame();
+      return;
+    }
+    if (S.phase === "playing") {
+      S.timeLeft = 0;
+      S.dragging = null;
+      S.phase = "done";
+      const best = saveBestStripsScore(S.score);
+      setBestUI(best);
+      setTimeUI(0);
+      setPhase("done");
+    }
+  };
+
   return (
     <main className="wood-desk-bg fixed inset-0 flex justify-center overflow-hidden select-none">
       <div
@@ -601,6 +619,8 @@ export default function SeptemberGame({ month }: { month: MonthData }) {
           }
           progressColor="#e89825"
         />
+
+        <DevSkipButton onSkip={handleDevSkip} hidden={phase === "done"} />
 
         {/* Spodní lišta pro přidání pánve během smažení */}
         {phase === "playing" && (

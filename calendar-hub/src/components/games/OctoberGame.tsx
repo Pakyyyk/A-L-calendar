@@ -4,7 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { MonthData } from "@/data/months";
 import { unlockAchievement } from "@/lib/achievements";
-import { GameIntroCard } from "@/components/games/shared/GameOverlays";
+import {
+  DevSkipButton,
+  GameIntroCard,
+} from "@/components/games/shared/GameOverlays";
 
 /* =====================================================================
    ŘÍJEN – Věrná rekreace originální hry "Adelka 17th birthday"
@@ -546,12 +549,26 @@ export default function OctoberGame({ month }: { month: MonthData }) {
     return () => clearInterval(id);
   }, [isPoisoned, setHealthSync]);
 
-  // Úklid audia při odchodu
+  // Synchronizace přehrávače disků s playingDisc a úklid audia při odchodu
   useEffect(() => {
+    const player = audioRef.current;
+    if (!player) return;
+    if (!playingDisc) {
+      player.pause();
+      return;
+    }
+    const targetSrc = SONGS[playingDisc].audio;
+    if (!player.src.endsWith(targetSrc)) {
+      player.src = targetSrc;
+    }
+    player.play().catch(() => {});
+  }, [playingDisc]);
+
+  useEffect(() => {
+    const player = audioRef.current;
     return () => {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current = null;
+      if (player) {
+        player.pause();
       }
     };
   }, []);
@@ -559,65 +576,67 @@ export default function OctoberGame({ month }: { month: MonthData }) {
   const currentLevelName = LEVEL_NAMES[currentLevel];
 
   // Přechod na jiné patro + inicializace bosse a jeho tutoriálu
-  const goToLevel = useCallback(
-    (index: number) => {
-      if (index < 0 || index >= LEVEL_NAMES.length) return;
-      if (index > currentLevel && index > unlockedRef.current) {
-        const curName = LEVEL_NAMES[currentLevel];
-        showOrQueueInfo(
-          {
-            title: "Cesta je zablokovaná!",
-            desc: isBossLevel(curName)
-              ? "Musíš nejdřív porazit bosse v tomto patře, abys mohla jít hlouběji!"
-              : "Musíš najít hlavní dárek v tomto levelu, abys mohla jít hlouběji!",
-          },
-          true
-        );
-        return;
-      }
+  const goToLevel = (index: number) => {
+    if (index < 0 || index >= LEVEL_NAMES.length) return;
+    if (index > currentLevel && index > unlockedRef.current) {
+      const curName = LEVEL_NAMES[currentLevel];
+      showOrQueueInfo(
+        {
+          title: "Cesta je zablokovaná!",
+          desc: isBossLevel(curName)
+            ? "Musíš nejdřív porazit bosse v tomto patře, abys mohla jít hlouběji!"
+            : "Musíš najít hlavní dárek v tomto levelu, abys mohla jít hlouběji!",
+        },
+        true
+      );
+      return;
+    }
 
-      setIsBlocking(false);
-      isBlockingRef.current = false;
-      setBossFightStarted(false);
-      setArrowFlying(false);
-      setBossVisualState("idle");
-      setCurrentLevel(index);
+    setIsBlocking(false);
+    isBlockingRef.current = false;
+    setBossFightStarted(false);
+    setArrowFlying(false);
+    setBossVisualState("idle");
+    setCurrentLevel(index);
 
-      const targetName = LEVEL_NAMES[index];
-      if (isBossLevel(targetName)) {
-        const startTimers: Record<BossLevelId, number> = {
-          boss: 3.0,
-          skeleton: 2.5,
-          creeper: 5.0,
-          witch: 3.5,
-          enderman: 2.5,
+    const targetName = LEVEL_NAMES[index];
+    if (isBossLevel(targetName)) {
+      const startTimers: Record<BossLevelId, number> = {
+        boss: 3.0,
+        skeleton: 2.5,
+        creeper: 5.0,
+        witch: 3.5,
+        enderman: 2.5,
+      };
+      const maxHps: Record<BossLevelId, number> = {
+        boss: 20,
+        skeleton: 30,
+        creeper: 25,
+        witch: 35,
+        enderman: 40,
+      };
+
+      if (bossHpRef.current[targetName] > 0) {
+        // Reset bosse při vstupu do arény (přesně jako startBossFight() v originále)
+        bossHpRef.current = {
+          ...bossHpRef.current,
+          [targetName]: maxHps[targetName],
         };
-        const maxHps: Record<BossLevelId, number> = {
-          boss: 20,
-          skeleton: 30,
-          creeper: 25,
-          witch: 35,
-          enderman: 40,
-        };
+        setBossHp({ ...bossHpRef.current });
+        setBossTimer(startTimers[targetName]);
 
-        if (bossHpRef.current[targetName] > 0) {
-          // Reset bosse při vstupu do arény (přesně jako startBossFight() v originále)
-          bossHpRef.current = {
-            ...bossHpRef.current,
-            [targetName]: maxHps[targetName],
-          };
-          setBossHp({ ...bossHpRef.current });
-          setBossTimer(startTimers[targetName]);
-
-          if (!shownTutorialsRef.current.has(targetName)) {
-            shownTutorialsRef.current.add(targetName);
-            setBossTutorialModal(targetName);
-          }
+        if (!shownTutorialsRef.current.has(targetName)) {
+          shownTutorialsRef.current.add(targetName);
+          setBossTutorialModal(targetName);
         }
       }
-    },
-    [currentLevel, showOrQueueInfo]
-  );
+    }
+  };
+
+  const goToLevelRef = useRef(goToLevel);
+  useEffect(() => {
+    goToLevelRef.current = goToLevel;
+  });
 
   // Podpora šipek nahoru a dolů na klávesnici (stejně jako v originále)
   useEffect(() => {
@@ -636,10 +655,10 @@ export default function OctoberGame({ month }: { month: MonthData }) {
       }
       if (e.key === "ArrowUp") {
         e.preventDefault();
-        goToLevel(currentLevel - 1);
+        goToLevelRef.current(currentLevel - 1);
       } else if (e.key === "ArrowDown") {
         e.preventDefault();
-        goToLevel(currentLevel + 1);
+        goToLevelRef.current(currentLevel + 1);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -649,7 +668,6 @@ export default function OctoberGame({ month }: { month: MonthData }) {
     activeItemModal,
     bossTutorialModal,
     currentLevel,
-    goToLevel,
     health,
     jukeboxOpen,
     showOctoberIntro,
@@ -1048,21 +1066,121 @@ export default function OctoberGame({ month }: { month: MonthData }) {
   };
 
   const togglePlaySong = (disc: "disc1" | "disc2" | "disc3") => {
-    if (!audioRef.current) {
-      audioRef.current = new window.Audio();
-      audioRef.current.addEventListener("ended", () => setPlayingDisc(null));
-    }
-    const player = audioRef.current;
-    const song = SONGS[disc];
     setSelectedJukeboxDisc(disc);
+    setPlayingDisc((cur) => (cur === disc ? null : disc));
+  };
 
-    if (playingDisc === disc && !player.paused) {
-      player.pause();
-      setPlayingDisc(null);
-    } else {
-      player.src = song.audio;
-      player.play().catch(() => {});
-      setPlayingDisc(disc);
+  const handleDevSkip = () => {
+    if (showOctoberIntro) {
+      setShowOctoberIntro(false);
+      return;
+    }
+    if (welcomeModal === "welcome") {
+      setWelcomeModal("tutorial");
+      return;
+    }
+    if (welcomeModal === "tutorial") {
+      setWelcomeModal("closed");
+      return;
+    }
+    if (healthRef.current <= 0) {
+      handleRespawn();
+      return;
+    }
+    if (activeItemModal) {
+      handleCloseItemModal();
+      return;
+    }
+    if (activeInfoModal) {
+      popNextInfoModal();
+      return;
+    }
+    if (bossTutorialModal) {
+      setBossTutorialModal(null);
+      return;
+    }
+
+    const lvl = LEVEL_NAMES[currentLevel];
+    if (lvl === "sky") {
+      goToLevel(1);
+      return;
+    }
+
+    if (isMiningLevel(lvl)) {
+      // Vytěžit celé patro, posbírat hlavní dárek i vylepšení a posunout se dál
+      const cells = gridsRef.current[lvl].map((c) => ({
+        ...c,
+        hits: c.maxHits,
+        mined: true,
+      }));
+      gridsRef.current = { ...gridsRef.current, [lvl]: cells };
+      setGrids(gridsRef.current);
+
+      const levelItems = Object.values(GRID_CONFIGS[lvl]);
+      let nextInv = [...inventoryRef.current];
+      for (const item of levelItems) {
+        if (item === "lava" || item === "tnt") continue;
+        if (item === "extraheart") {
+          const nextMax = Math.max(maxHealthRef.current, 8);
+          maxHealthRef.current = nextMax;
+          setMaxHealth(nextMax);
+          setHealthSync(nextMax);
+        } else if (item === "armor") {
+          hasArmorRef.current = true;
+          setHasArmor(true);
+        } else if (item === "fireres") {
+          fireResRef.current = 120;
+          setFireResTime(120);
+        } else if (item === "ironpick" && pickaxeRef.current < 3) {
+          pickaxeRef.current = 3;
+          setPickaxePower(3);
+        } else if (item === "diamondpick") {
+          pickaxeRef.current = 99;
+          setPickaxePower(99);
+        } else if (item === "enchantbook") {
+          enchantRef.current = true;
+          setHasEnchant(true);
+        } else if (!nextInv.includes(item)) {
+          nextInv = [...nextInv, item];
+          if (item.startsWith("disc")) {
+            setJukeboxVisible(true);
+          }
+        }
+      }
+      inventoryRef.current = nextInv;
+      setInventory(nextInv);
+
+      const nextUnlock = Math.min(LEVEL_NAMES.length - 1, currentLevel + 1);
+      if (unlockedRef.current < nextUnlock) {
+        unlockedRef.current = nextUnlock;
+        setUnlockedLevelIndex(nextUnlock);
+      }
+
+      if (lvl === "deepslate") {
+        hasWonRef.current = true;
+        setHasWon(true);
+        unlockAchievement(month.slug);
+        setWinModalOpen(true);
+      } else {
+        goToLevel(currentLevel + 1);
+      }
+      return;
+    }
+
+    if (isBossLevel(lvl)) {
+      bossHpRef.current = { ...bossHpRef.current, [lvl]: 0 };
+      setBossHp({ ...bossHpRef.current });
+      setBossFightStarted(false);
+      setArrowFlying(false);
+      setIsBlocking(false);
+      isBlockingRef.current = false;
+
+      const nextUnlock = Math.min(LEVEL_NAMES.length - 1, currentLevel + 1);
+      if (unlockedRef.current < nextUnlock) {
+        unlockedRef.current = nextUnlock;
+        setUnlockedLevelIndex(nextUnlock);
+      }
+      goToLevel(currentLevel + 1);
     }
   };
 
@@ -1095,8 +1213,36 @@ export default function OctoberGame({ month }: { month: MonthData }) {
   const mcBtnClass =
     "touch-manipulation inline-block border-t-[3px] border-l-[3px] border-r-[3px] border-b-[3px] border-t-white border-l-white border-r-[#555555] border-b-[#555555] bg-[#c6c6c6] px-3.5 py-2 font-bold text-[#373737] shadow-[0_0_0_2px_#000000] [text-shadow:1px_1px_0_#fff] active:bg-[#b0b0b0] active:border-t-[#555555] active:border-l-[#555555] active:border-r-white active:border-b-white";
 
+  const isModalOverlayOpen =
+    showOctoberIntro ||
+    welcomeModal !== "closed" ||
+    Boolean(activeItemModal) ||
+    Boolean(activeInfoModal) ||
+    Boolean(bossTutorialModal) ||
+    jukeboxOpen ||
+    health <= 0;
+
+  const activeBossForControls =
+    isBossLevel(currentLevelName) && bossHp[currentLevelName] > 0
+      ? currentLevelName
+      : null;
+
   return (
-    <main className="fixed inset-0 overflow-hidden bg-[#111111] select-none">
+    <main className="fixed inset-0 flex h-[100dvh] w-full flex-col overflow-hidden bg-[#111111] select-none">
+      <audio
+        ref={audioRef}
+        onEnded={() => setPlayingDisc(null)}
+        className="hidden"
+      />
+
+      {isModalOverlayOpen && (
+        <DevSkipButton
+          onSkip={handleDevSkip}
+          hidden={winModalOpen}
+          className="font-pixel-title touch-manipulation pointer-events-auto fixed top-[calc(env(safe-area-inset-top)+0.6rem)] right-3 z-[60] border-2 border-[#211109] bg-[#ffd86b]/95 px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-[#24130b] shadow-[2px_2px_0_#140a05] active:translate-x-[1px] active:translate-y-[1px]"
+        />
+      )}
+
       {/* 0) ÚVODNÍ ŘÍJNOVÝ VZKAZ PŘED SPUŠTĚNÍM PŘEKVAPENÍ */}
       {showOctoberIntro && (
         <div className="wood-desk-bg absolute inset-0 z-50 flex justify-center">
@@ -1122,499 +1268,529 @@ export default function OctoberGame({ month }: { month: MonthData }) {
         </div>
       )}
 
-      {/* FIXNÍ HORNÍ HUD OVERLAY (SRDÍČKA, BUFFY, LEVEL INDIKÁTOR, INVENTÁŘ, ÚKOL) */}
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-30 mx-auto flex max-w-[680px] flex-col gap-2 px-3 pt-[max(0.55rem,env(safe-area-inset-top))]">
-        {/* Horní řádek: Zpět + Level: xxx + Srdíčka */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="pointer-events-auto flex items-center gap-2">
-            <Link
-              href={`/${month.slug}/`}
-              onClick={() => {
-                if (audioRef.current) audioRef.current.pause();
-              }}
-              aria-label="Zpět ke kalendáři"
-              className={`${mcBtnClass} px-2.5 py-1 text-xs`}
-            >
-              ←
-            </Link>
-            <PixelHeartsBar
-              hp={health}
-              maxHp={maxHealth}
-              poisoned={isPoisoned}
-              size={18}
-            />
+      {/* HORNÍ NEPŘEKRÝVAJÍCÍ SE HUD BLOK (ŘÁDKY 1, 2, 3 V PEVNÉM FLEX SLOUPEČKU) */}
+      <header className="z-30 w-full shrink-0 border-b-2 border-black bg-[#1c1919] px-2.5 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2">
+        <div className="mx-auto flex max-w-[680px] flex-col gap-1.5">
+          {/* Řádek 1: Zpět (←), srdíčka hráčky, Level: ... */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <Link
+                href={`/${month.slug}/`}
+                onClick={() => setPlayingDisc(null)}
+                aria-label="Zpět ke kalendáři"
+                className={`${mcBtnClass} shrink-0 px-2.5 py-1 text-xs`}
+              >
+                ←
+              </Link>
+              <PixelHeartsBar
+                hp={health}
+                maxHp={maxHealth}
+                poisoned={isPoisoned}
+                size={17}
+              />
+            </div>
+
+            <div className="shrink-0 border-t-[3px] border-r-[3px] border-b-[3px] border-l-[3px] border-t-white border-r-[#555555] border-b-[#555555] border-l-white bg-[#c6c6c6] px-2.5 py-1 text-xs font-bold text-[#373737] shadow-[0_0_0_2px_#000] [text-shadow:1px_1px_0_#fff]">
+              Level: {currentLevelName}
+            </div>
           </div>
 
-          <div className="border-t-[3px] border-r-[3px] border-b-[3px] border-l-[3px] border-t-white border-r-[#555555] border-b-[#555555] border-l-white bg-[#c6c6c6] px-3 py-1 text-xs font-bold text-[#373737] shadow-[0_0_0_2px_#000] [text-shadow:1px_1px_0_#fff]">
-            Level: {currentLevelName}
-          </div>
-        </div>
-
-        {/* Druhý řádek: 6-slotový Minecraft inventář + aktivní buffy */}
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          {/* Aktivní buffy přesně jako v originále */}
-          <div className="flex flex-wrap gap-1">
-            {fireResTime > 0 && (
-              <div className="border-2 border-[#555] bg-black/70 px-2 py-0.5 text-[10px] font-bold text-white">
-                Odolnost proti ohni: 0{Math.floor(fireResTime / 60)}:
-                {String(fireResTime % 60).padStart(2, "0")}
-              </div>
-            )}
-            {hasArmor && (
-              <div className="border-2 border-[#555] bg-black/70 px-2 py-0.5 text-[10px] font-bold text-white">
-                Brnění aktivní
-              </div>
-            )}
-            {pickaxePower > 1 && (
-              <div className="border-2 border-[#555] bg-black/70 px-2 py-0.5 text-[10px] font-bold text-white">
-                Krumpáč: {pickaxePower >= 99 ? "Diamantový" : "Železný"}
-              </div>
-            )}
-            {hasEnchant && (
-              <div className="border-2 border-[#555] bg-black/70 px-2 py-0.5 text-[10px] font-bold text-white">
-                Oblastní těžení
-              </div>
-            )}
-          </div>
-
-          {/* Minecraft 6-slotový inventář */}
-          <div className="pointer-events-auto ml-auto flex gap-1.5 border-t-[3px] border-r-[3px] border-b-[3px] border-l-[3px] border-t-white border-r-[#555555] border-b-[#555555] border-l-white bg-[#c6c6c6] p-1.5 shadow-[0_0_0_2px_#000]">
-            {(
-              [
-                "bounty",
-                "eiskaffee",
-                "aperol",
-                "disc1",
-                "disc2",
-                "disc3",
-              ] as const
-            ).map((slot) => {
-              const has = inventory.includes(slot);
-              return (
-                <div
-                  key={slot}
-                  className="flex h-8 w-8 items-center justify-center border-t-[3px] border-r-[3px] border-b-[3px] border-l-[3px] border-t-[#373737] border-r-white border-b-white border-l-[#373737] bg-[#8b8b8b]"
-                >
-                  {has && ITEM_DICTIONARY[slot].img && (
-                    <img
-                      src={ITEM_DICTIONARY[slot].img}
-                      alt={ITEM_DICTIONARY[slot].title}
-                      className="h-6 w-6 object-contain"
-                      style={{ imageRendering: "pixelated" }}
-                    />
-                  )}
+          {/* Řádek 2: Krumpáč & aktivní buffy + 6-slotový Minecraft inventář */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+              {pickaxePower > 1 && (
+                <div className="border-2 border-[#555] bg-black/80 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  Krumpáč: {pickaxePower >= 99 ? "Diamantový" : "Železný"}
                 </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Úkol aktuálního patra s originálním checkboxem */}
-        {objectiveInfo && (
-          <div className="mx-auto flex items-center gap-2 border-t-[3px] border-r-[3px] border-b-[3px] border-l-[3px] border-t-white border-r-[#555555] border-b-[#555555] border-l-white bg-[#cccccc]/90 px-3 py-1 text-xs font-bold text-[#222] shadow-[0_0_0_2px_#000]">
-            <div className="flex h-5 w-5 items-center justify-center border-t-2 border-r-2 border-b-2 border-l-2 border-t-[#373737] border-r-white border-b-white border-l-[#373737] bg-[#8b8b8b]">
-              {objectiveInfo.done && (
-                <span className="text-sm leading-none font-black text-[#55FF55] drop-shadow-[1px_1px_0_#146914]">
-                  ✓
-                </span>
+              )}
+              {fireResTime > 0 && (
+                <div className="border-2 border-[#555] bg-black/80 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  Odolnost proti ohni: 0{Math.floor(fireResTime / 60)}:
+                  {String(fireResTime % 60).padStart(2, "0")}
+                </div>
+              )}
+              {hasArmor && (
+                <div className="border-2 border-[#555] bg-black/80 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  Brnění aktivní
+                </div>
+              )}
+              {hasEnchant && (
+                <div className="border-2 border-[#555] bg-black/80 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  Oblastní těžení
+                </div>
               )}
             </div>
-            <span>{objectiveInfo.text}</span>
+
+            {/* Minecraft 6-slotový inventář */}
+            <div className="ml-auto flex shrink-0 gap-1 border-t-[3px] border-r-[3px] border-b-[3px] border-l-[3px] border-t-white border-r-[#555555] border-b-[#555555] border-l-white bg-[#c6c6c6] p-1 shadow-[0_0_0_2px_#000]">
+              {(
+                [
+                  "bounty",
+                  "eiskaffee",
+                  "aperol",
+                  "disc1",
+                  "disc2",
+                  "disc3",
+                ] as const
+              ).map((slot) => {
+                const has = inventory.includes(slot);
+                return (
+                  <div
+                    key={slot}
+                    className="flex h-7 w-7 items-center justify-center border-t-[2px] border-r-[2px] border-b-[2px] border-l-[2px] border-t-[#373737] border-r-white border-b-white border-l-[#373737] bg-[#8b8b8b] sm:h-8 sm:w-8"
+                  >
+                    {has && ITEM_DICTIONARY[slot].img && (
+                      <img
+                        src={ITEM_DICTIONARY[slot].img}
+                        alt={ITEM_DICTIONARY[slot].title}
+                        className="h-5 w-5 object-contain sm:h-6 sm:w-6"
+                        style={{ imageRendering: "pixelated" }}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        )}
-      </div>
 
-      {/* PLOVOUCÍ ŠIPKY NAHORU / DOLŮ PRO POHYB MEZI PATRY NA MOBILU */}
-      <div className=" fixed right-3 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 flex flex-col gap-1.5">
-        <McArrowButton
-          dir="up"
-          disabled={currentLevel === 0}
-          onClick={() => {
-            playSound("click.mp3");
-            goToLevel(currentLevel - 1);
-          }}
-        />
-        <McArrowButton
-          dir="down"
-          disabled={currentLevel >= LEVEL_NAMES.length - 1}
-          onClick={() => {
-            playSound("click.mp3");
-            goToLevel(currentLevel + 1);
-          }}
-        />
-      </div>
-
-      {hasWon && !winModalOpen && (
-        <button
-          type="button"
-          onClick={() => setWinModalOpen(true)}
-          className={`${mcBtnClass} fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-3 z-30 text-xs`}
-        >
-          🎁 Otevřít dárky
-        </button>
-      )}
-
-      {/* VERTIKÁLNÍ PÁS VŠECH 12 PATER S PLYNULÝM POSUVEM (PŘESNĚ JAKO ORIGINÁLNÍ .levels-wrapper!) */}
-      <div
-        style={{
-          transform: `translate3d(0, -${currentLevel * 100}%, 0)`,
-          transition: "transform 0.8s cubic-bezier(0.4, 0, 0.2, 1)",
-        }}
-        className="h-full w-full"
-      >
-        {LEVEL_NAMES.map((lvlName, lvlIdx) => {
-          const nextLevelUnlocked = unlockedLevelIndex > lvlIdx;
-
-          /* --- PATRO 0: SKY (POVRCH S MRAKY, TRÁVOU A JUKEBOXEM) --- */
-          if (lvlName === "sky") {
-            return (
-              <section
-                key="sky"
-                className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#87CEEB]"
-              >
-                {/* Mraky */}
-                <div className="pointer-events-none absolute top-[18%] left-[8%] h-9 w-32 bg-white/90 shadow-[4px_4px_0_rgba(0,0,0,0.1)]" />
-                <div className="pointer-events-none absolute top-[32%] right-[10%] h-12 w-44 bg-white/90 shadow-[4px_4px_0_rgba(0,0,0,0.1)]" />
-                <div className="pointer-events-none absolute top-[12%] right-[35%] h-7 w-24 bg-white/90 shadow-[4px_4px_0_rgba(0,0,0,0.1)]" />
-
-                {/* Jukebox na zemi (zobrazí se po 1. hudebním disku) */}
-                {jukeboxVisible && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playSound("click.mp3");
-                      setJukeboxOpen(true);
-                    }}
-                    aria-label="Otevřít Jukebox"
-                    className="touch-manipulation absolute bottom-[16vh] left-[12%] z-20 flex flex-col items-center"
-                  >
-                    <span className="mb-1 border-2 border-black bg-[#2b2b2b] px-2 py-0.5 text-[11px] font-bold text-[#55FF55]">
-                      🎵 Jukebox
-                    </span>
-                    <img
-                      src={`${ASSET_BASE}/jukebox.png`}
-                      alt="Jukebox"
-                      className="h-20 w-20 object-contain"
-                      style={{ imageRendering: "pixelated" }}
-                    />
-                  </button>
-                )}
-
-                {/* Výzva "jdi pod zem" uprostřed dole */}
-                <div className="absolute bottom-[17vh] z-20 flex flex-col items-center text-white drop-shadow-[2px_2px_0_#000]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playSound("click.mp3");
-                      goToLevel(1);
-                    }}
-                    className={`${mcBtnClass} mb-2 text-xs`}
-                  >
-                    ▼ jdi pod zem
-                  </button>
+          {/* Řádek 3: Úkol aktuálního patra s originálním checkboxem (+ DEV skip v případě aktivního DEV módu) */}
+          {(objectiveInfo || !isModalOverlayOpen) && (
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {objectiveInfo && (
+                <div className="flex items-center gap-2 border-t-[3px] border-r-[3px] border-b-[3px] border-l-[3px] border-t-white border-r-[#555555] border-b-[#555555] border-l-white bg-[#cccccc] px-3 py-1 text-xs font-bold text-[#222] shadow-[0_0_0_2px_#000]">
+                  <div className="flex h-4 w-4 items-center justify-center border-t-2 border-r-2 border-b-2 border-l-2 border-t-[#373737] border-r-white border-b-white border-l-[#373737] bg-[#8b8b8b]">
+                    {objectiveInfo.done && (
+                      <span className="text-xs leading-none font-black text-[#55FF55] drop-shadow-[1px_1px_0_#146914]">
+                        ✓
+                      </span>
+                    )}
+                  </div>
+                  <span>{objectiveInfo.text}</span>
                 </div>
+              )}
 
-                {/* Minecraft tráva */}
-                <div
-                  className="absolute inset-x-0 bottom-0 h-[15vh] border-t-4 border-[#5E8A3F]"
-                  style={{
-                    backgroundImage: `url('${ASSET_BASE}/grass.jpg')`,
-                    backgroundSize: "15vh 15vh",
-                    backgroundRepeat: "repeat-x",
-                    imageRendering: "pixelated",
-                  }}
+              {!isModalOverlayOpen && (
+                <DevSkipButton
+                  onSkip={handleDevSkip}
+                  hidden={winModalOpen}
+                  className="font-pixel-title touch-manipulation border-2 border-[#211109] bg-[#ffd86b] px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-[#24130b] shadow-[2px_2px_0_#000] active:translate-x-[1px] active:translate-y-[1px]"
                 />
-              </section>
-            );
-          }
+              )}
+            </div>
+          )}
+        </div>
+      </header>
 
-          /* --- TĚŽEBNÍ PATRA (10×10 MŘÍŽKA BLOKŮ) --- */
-          if (isMiningLevel(lvlName)) {
-            return (
-              <section
-                key={lvlName}
-                className="relative flex h-full w-full items-center justify-center bg-[#111111] px-4 pt-24 pb-12"
-              >
-                <div className="grid aspect-square w-full max-w-[min(88vw,56dvh)] grid-cols-10 grid-rows-10 gap-[2px]">
-                  {grids[lvlName].map((cell, cellIdx) => {
-                    const damageStage =
-                      !cell.mined && cell.hits > 0
-                        ? Math.min(4, Math.ceil((cell.hits / cell.maxHits) * 4))
-                        : 0;
+      {/* STŘEDNÍ HERNÍ PROSTOR (12 PATER S PLYNULÝM VERTIKÁLNÍM POSUVEM BEZ KOLIZE S HORNÍM HUDEM A SPODNÍ LIŠTOU) */}
+      <div className="relative min-h-0 w-full flex-1 overflow-hidden">
+        <div
+          style={{
+            transform: `translate3d(0, -${currentLevel * 100}%, 0)`,
+            transition: "transform 0.8s cubic-bezier(0.4, 0, 0.2, 1)",
+          }}
+          className="h-full w-full"
+        >
+          {LEVEL_NAMES.map((lvlName, lvlIdx) => {
+            const nextLevelUnlocked = unlockedLevelIndex > lvlIdx;
 
-                    return (
-                      <button
-                        key={cellIdx}
-                        type="button"
-                        onClick={() => handleCellClick(lvlName, cellIdx)}
-                        aria-label={`Blok ${cellIdx + 1}`}
-                        style={
-                          !cell.mined
-                            ? {
-                                backgroundImage: `url('${BLOCK_TEXTURES[lvlName]}')`,
-                                backgroundSize: "cover",
-                                backgroundPosition: "center",
-                                imageRendering: "pixelated",
-                              }
-                            : undefined
-                        }
-                        className={`touch-manipulation relative h-full w-full transition-transform duration-75 active:scale-95 ${
-                          cell.mined ? "bg-transparent" : ""
-                        }`}
-                      >
-                        {/* Originální SVG pixelové praskliny při těžení */}
-                        {damageStage > 0 && (
-                          <span
-                            aria-hidden="true"
+            /* --- PATRO 0: SKY (POVRCH S MRAKY, TRÁVOU A JUKEBOXEM) --- */
+            if (lvlName === "sky") {
+              return (
+                <section
+                  key="sky"
+                  className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#87CEEB]"
+                >
+                  {/* Mraky */}
+                  <div className="pointer-events-none absolute top-[12%] left-[8%] h-8 w-28 bg-white/90 shadow-[4px_4px_0_rgba(0,0,0,0.1)]" />
+                  <div className="pointer-events-none absolute top-[26%] right-[10%] h-10 w-40 bg-white/90 shadow-[4px_4px_0_rgba(0,0,0,0.1)]" />
+                  <div className="pointer-events-none absolute top-[8%] right-[35%] h-6 w-20 bg-white/90 shadow-[4px_4px_0_rgba(0,0,0,0.1)]" />
+
+                  {/* Jukebox na zemi (zobrazí se po 1. hudebním disku) */}
+                  {jukeboxVisible && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playSound("click.mp3");
+                        setJukeboxOpen(true);
+                      }}
+                      aria-label="Otevřít Jukebox"
+                      className="touch-manipulation absolute bottom-[18%] left-[10%] z-20 flex flex-col items-center"
+                    >
+                      <span className="mb-1 border-2 border-black bg-[#2b2b2b] px-2 py-0.5 text-[11px] font-bold text-[#55FF55]">
+                        🎵 Jukebox
+                      </span>
+                      <img
+                        src={`${ASSET_BASE}/jukebox.png`}
+                        alt="Jukebox"
+                        className="h-16 w-16 object-contain sm:h-20 sm:w-20"
+                        style={{ imageRendering: "pixelated" }}
+                      />
+                    </button>
+                  )}
+
+                  {/* Výzva "jdi pod zem" uprostřed nad trávou */}
+                  <div className="absolute bottom-[20%] z-20 flex flex-col items-center text-white drop-shadow-[2px_2px_0_#000]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playSound("click.mp3");
+                        goToLevel(1);
+                      }}
+                      className={`${mcBtnClass} text-xs`}
+                    >
+                      ▼ jdi pod zem
+                    </button>
+                  </div>
+
+                  {/* Minecraft tráva */}
+                  <div
+                    className="absolute inset-x-0 bottom-0 h-[17%] border-t-4 border-[#5E8A3F]"
+                    style={{
+                      backgroundImage: `url('${ASSET_BASE}/grass.jpg')`,
+                      backgroundSize: "auto 100%",
+                      backgroundRepeat: "repeat-x",
+                      imageRendering: "pixelated",
+                    }}
+                  />
+                </section>
+              );
+            }
+
+            /* --- TĚŽEBNÍ PATRA (10×10 MŘÍŽKA BLOKŮ) --- */
+            if (isMiningLevel(lvlName)) {
+              return (
+                <section
+                  key={lvlName}
+                  className="relative flex h-full w-full flex-col items-center justify-between bg-[#111111] px-3 pt-2 pb-1"
+                >
+                  <div className="my-auto flex w-full items-center justify-center">
+                    <div className="grid aspect-square w-full max-w-[min(88vw,48dvh)] grid-cols-10 grid-rows-10 gap-[2px]">
+                      {grids[lvlName].map((cell, cellIdx) => {
+                        const damageStage =
+                          !cell.mined && cell.hits > 0
+                            ? Math.min(
+                                4,
+                                Math.ceil((cell.hits / cell.maxHits) * 4)
+                              )
+                            : 0;
+
+                        return (
+                          <button
+                            key={cellIdx}
+                            type="button"
+                            onClick={() => handleCellClick(lvlName, cellIdx)}
+                            aria-label={`Blok ${cellIdx + 1}`}
+                            style={
+                              !cell.mined
+                                ? {
+                                    backgroundImage: `url('${BLOCK_TEXTURES[lvlName]}')`,
+                                    backgroundSize: "cover",
+                                    backgroundPosition: "center",
+                                    imageRendering: "pixelated",
+                                  }
+                                : undefined
+                            }
+                            className={`touch-manipulation relative h-full w-full transition-transform duration-75 active:scale-95 ${
+                              cell.mined ? "bg-transparent" : ""
+                            }`}
+                          >
+                            {/* Originální SVG pixelové praskliny při těžení */}
+                            {damageStage > 0 && (
+                              <span
+                                aria-hidden="true"
+                                style={{
+                                  backgroundImage: CRACK_SVGS[damageStage],
+                                  backgroundSize: "100% 100%",
+                                  imageRendering: "pixelated",
+                                  opacity:
+                                    damageStage === 1
+                                      ? 0.6
+                                      : damageStage === 2
+                                        ? 0.75
+                                        : damageStage === 3
+                                          ? 0.85
+                                          : 0.95,
+                                  backgroundColor:
+                                    damageStage === 3
+                                      ? "rgba(0,0,0,0.2)"
+                                      : damageStage === 4
+                                        ? "rgba(0,0,0,0.5)"
+                                        : "transparent",
+                                }}
+                                className="pointer-events-none absolute inset-0"
+                              />
+                            )}
+
+                            {/* Vykopaný předmět uvnitř bloku */}
+                            {cell.mined && cell.item && !cell.tntHidden && (
+                              <span className="absolute top-[18%] left-[18%] flex h-[64%] w-[64%] items-center justify-center">
+                                {cell.item === "lava" ? (
+                                  <span className="h-full w-full animate-pulse bg-[#ff8c00] shadow-[0_0_12px_#ff4500]" />
+                                ) : cell.item === "extraheart" ? (
+                                  <span
+                                    style={{
+                                      width: "100%",
+                                      height: "100%",
+                                      background: "#F44336",
+                                      clipPath: HEART_CLIP_PATH,
+                                    }}
+                                    className="block"
+                                  />
+                                ) : (
+                                  ITEM_DICTIONARY[cell.item].img && (
+                                    <img
+                                      src={ITEM_DICTIONARY[cell.item].img}
+                                      alt={ITEM_DICTIONARY[cell.item].title}
+                                      className={`h-full w-full object-contain ${
+                                        cell.item === "tnt"
+                                          ? "animate-bounce"
+                                          : ""
+                                      }`}
+                                      style={{ imageRendering: "pixelated" }}
+                                    />
+                                  )
+                                )}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Stavový řádek uzamčení dalšího patra (nikdy nepřekrytý tlačítky) */}
+                  <div
+                    className={`w-full shrink-0 py-1 text-center text-white transition-opacity duration-300 ${
+                      nextLevelUnlocked ? "opacity-0" : "opacity-100"
+                    }`}
+                  >
+                    <span className="text-xs font-bold drop-shadow-[2px_2px_0_#000]">
+                      🔒 další level uzamčen
+                    </span>
+                  </div>
+                </section>
+              );
+            }
+
+            /* --- BOSS ARÉNY (ZOMBIE, SKELETON, CREEPER, WITCH, ENDERMAN) --- */
+            if (isBossLevel(lvlName)) {
+              const hp = bossHp[lvlName];
+              const maxB =
+                lvlName === "boss"
+                  ? 20
+                  : lvlName === "skeleton"
+                    ? 30
+                    : lvlName === "creeper"
+                      ? 25
+                      : lvlName === "witch"
+                        ? 35
+                        : 40;
+              const spriteMap: Record<BossLevelId, string> = {
+                boss: `${ASSET_BASE}/zombie.png`,
+                skeleton: `${ASSET_BASE}/skeleton.png`,
+                creeper: `${ASSET_BASE}/creeper.png`,
+                witch: `${ASSET_BASE}/witch.png`,
+                enderman: `${ASSET_BASE}/enderman.png`,
+              };
+              const isCurrent = lvlIdx === currentLevel;
+              const timerLabel =
+                lvlName === "creeper"
+                  ? "Výbuch za"
+                  : lvlName === "skeleton"
+                    ? "Další šíp"
+                    : lvlName === "witch"
+                      ? "Útok/Léčba za"
+                      : "Útok za";
+
+              return (
+                <section
+                  key={lvlName}
+                  className="relative flex h-full w-full flex-col items-center justify-between overflow-hidden bg-[#3a2f2f] pt-2.5 pb-1"
+                >
+                  {hp > 0 ? (
+                    <>
+                      {/* Řádek 4 & Řádek 5: Odpočet útoku bosse + 100% viditelná řada srdíček bosse */}
+                      <div className="z-10 flex w-full shrink-0 flex-col items-center gap-1.5 px-3">
+                        <div
+                          className={`text-base leading-tight font-bold drop-shadow-[2px_2px_0_#000] sm:text-lg ${
+                            isCurrent && bossTimer <= 1.0
+                              ? "text-[#ff4444]"
+                              : lvlName === "creeper"
+                                ? "text-[#55FF55]"
+                                : "text-white"
+                          }`}
+                        >
+                          {timerLabel}:{" "}
+                          <span>
+                            {isCurrent
+                              ? Math.max(0, bossTimer).toFixed(1)
+                              : "3.0"}
+                          </span>
+                          s
+                        </div>
+                        <div className="w-full max-w-[400px]">
+                          <PixelHeartsBar hp={hp} maxHp={maxB} size={15} />
+                        </div>
+                      </div>
+
+                      {/* Střed: Sprite bosse + letící šíp kostlivce */}
+                      <div className="relative flex min-h-0 w-full flex-1 items-center justify-center py-1">
+                        <img
+                          src={spriteMap[lvlName]}
+                          alt={lvlName}
+                          style={{ imageRendering: "pixelated" }}
+                          className={`max-h-[24dvh] w-auto object-contain transition-all duration-200 sm:max-h-[28dvh] ${
+                            isCurrent && bossVisualState === "attacking"
+                              ? "scale-125 drop-shadow-[0_0_15px_#ff4444]"
+                              : isCurrent && bossVisualState === "hurt"
+                                ? "brightness-50 hue-rotate-[-50deg] saturate-[5] sepia"
+                                : isCurrent && bossVisualState === "charging"
+                                  ? "animate-pulse drop-shadow-[0_0_10px_#fff]"
+                                  : isCurrent && bossVisualState === "swelling"
+                                    ? "scale-125 brightness-150 drop-shadow-[0_0_20px_#fff]"
+                                    : isCurrent &&
+                                        bossVisualState === "teleport"
+                                      ? "translate-x-12 scale-75 opacity-0"
+                                      : ""
+                          }`}
+                        />
+
+                        {/* Letící šíp Skeletona */}
+                        {lvlName === "skeleton" && isCurrent && (
+                          <img
+                            src={`${ASSET_BASE}/arrow.png`}
+                            alt=""
                             style={{
-                              backgroundImage: CRACK_SVGS[damageStage],
-                              backgroundSize: "100% 100%",
                               imageRendering: "pixelated",
-                              opacity:
-                                damageStage === 1
-                                  ? 0.6
-                                  : damageStage === 2
-                                    ? 0.75
-                                    : damageStage === 3
-                                      ? 0.85
-                                      : 0.95,
-                              backgroundColor:
-                                damageStage === 3
-                                  ? "rgba(0,0,0,0.2)"
-                                  : damageStage === 4
-                                    ? "rgba(0,0,0,0.5)"
-                                    : "transparent",
+                              transition: arrowFlying
+                                ? "transform 0.6s cubic-bezier(0.4, 0, 1, 1), opacity 0.15s"
+                                : "none",
+                              opacity: arrowFlying ? 1 : 0,
+                              transform: arrowFlying
+                                ? "scale(1.5) translateY(45px) rotate(135deg)"
+                                : "scale(0.2) translateY(-110px) rotate(135deg)",
                             }}
-                            className="pointer-events-none absolute inset-0"
+                            className="pointer-events-none absolute z-20 w-14"
                           />
                         )}
-
-                        {/* Vykopaný předmět uvnitř bloku */}
-                        {cell.mined && cell.item && !cell.tntHidden && (
-                          <span className="absolute top-[18%] left-[18%] flex h-[64%] w-[64%] items-center justify-center">
-                            {cell.item === "lava" ? (
-                              <span className="h-full w-full animate-pulse bg-[#ff8c00] shadow-[0_0_12px_#ff4500]" />
-                            ) : cell.item === "extraheart" ? (
-                              <span
-                                style={{
-                                  width: "100%",
-                                  height: "100%",
-                                  background: "#F44336",
-                                  clipPath: HEART_CLIP_PATH,
-                                }}
-                                className="block"
-                              />
-                            ) : (
-                              ITEM_DICTIONARY[cell.item].img && (
-                                <img
-                                  src={ITEM_DICTIONARY[cell.item].img}
-                                  alt={ITEM_DICTIONARY[cell.item].title}
-                                  className={`h-full w-full object-contain ${
-                                    cell.item === "tnt" ? "animate-bounce" : ""
-                                  }`}
-                                  style={{ imageRendering: "pixelated" }}
-                                />
-                              )
-                            )}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Originální spodní zámek dalšího levelu */}
-                <div
-                  className={`pointer-events-none absolute inset-x-0 bottom-0 flex h-[11vh] flex-col items-center justify-center bg-gradient-to-t from-black/90 via-black/55 to-transparent text-white transition-opacity duration-500 ${
-                    nextLevelUnlocked ? "opacity-0" : "opacity-100"
-                  }`}
-                >
-                  <span className="text-sm font-bold drop-shadow-[2px_2px_0_#000]">
-                    🔒 další level uzamčen
-                  </span>
-                </div>
-              </section>
-            );
-          }
-
-          /* --- BOSS ARÉNY (ZOMBIE, SKELETON, CREEPER, WITCH, ENDERMAN) --- */
-          if (isBossLevel(lvlName)) {
-            const hp = bossHp[lvlName];
-            const maxB =
-              lvlName === "boss"
-                ? 20
-                : lvlName === "skeleton"
-                  ? 30
-                  : lvlName === "creeper"
-                    ? 25
-                    : lvlName === "witch"
-                      ? 35
-                      : 40;
-            const spriteMap: Record<BossLevelId, string> = {
-              boss: `${ASSET_BASE}/zombie.png`,
-              skeleton: `${ASSET_BASE}/skeleton.png`,
-              creeper: `${ASSET_BASE}/creeper.png`,
-              witch: `${ASSET_BASE}/witch.png`,
-              enderman: `${ASSET_BASE}/enderman.png`,
-            };
-            const isCurrent = lvlIdx === currentLevel;
-            const timerLabel =
-              lvlName === "creeper"
-                ? "Výbuch za"
-                : lvlName === "skeleton"
-                  ? "Další šíp"
-                  : lvlName === "witch"
-                    ? "Útok/Léčba za"
-                    : "Útok za";
-
-            return (
-              <section
-                key={lvlName}
-                className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-[#3a2f2f] pt-24 pb-14"
-              >
-                {hp > 0 ? (
-                  <>
-                    {/* Odpočet a životy bosse */}
-                    <div className="z-10 mb-3 flex flex-col items-center gap-2 px-4">
-                      <div
-                        className={`text-lg font-bold drop-shadow-[2px_2px_0_#000] ${
-                          isCurrent && bossTimer <= 1.0
-                            ? "text-[#ff4444]"
-                            : lvlName === "creeper"
-                              ? "text-[#55FF55]"
-                              : "text-white"
-                        }`}
-                      >
-                        {timerLabel}:{" "}
-                        <span>
-                          {isCurrent
-                            ? Math.max(0, bossTimer).toFixed(1)
-                            : "3.0"}
-                        </span>
-                        s
                       </div>
-                      <PixelHeartsBar hp={hp} maxHp={maxB} size={16} />
-                    </div>
 
-                    {/* Sprite bosse + letící šíp kostlivce */}
-                    <div className="relative flex flex-1 items-center justify-center">
-                      <img
-                        src={spriteMap[lvlName]}
-                        alt={lvlName}
-                        style={{ imageRendering: "pixelated" }}
-                        className={`h-[32dvh] max-h-[230px] object-contain transition-all duration-200 ${
-                          isCurrent && bossVisualState === "attacking"
-                            ? "scale-125 drop-shadow-[0_0_15px_#ff4444]"
-                            : isCurrent && bossVisualState === "hurt"
-                              ? "brightness-50 hue-rotate-[-50deg] saturate-[5] sepia"
-                              : isCurrent && bossVisualState === "charging"
-                                ? "animate-pulse drop-shadow-[0_0_10px_#fff]"
-                                : isCurrent && bossVisualState === "swelling"
-                                  ? "scale-125 brightness-150 drop-shadow-[0_0_20px_#fff]"
-                                  : isCurrent && bossVisualState === "teleport"
-                                    ? "translate-x-12 scale-75 opacity-0"
-                                    : ""
-                        }`}
-                      />
-
-                      {/* Letící šíp Skeletona (0.6s přiblížení přesně jako v originále!) */}
-                      {lvlName === "skeleton" && isCurrent && (
+                      {/* Oddělené zbraně hráčky: dřevěný štít čistě vlevo, diamantový meč čistě vpravo */}
+                      <div className="pointer-events-none relative z-10 mx-auto flex h-[13dvh] max-h-[96px] w-full max-w-[430px] shrink-0 items-end justify-between px-4">
                         <img
-                          src={`${ASSET_BASE}/arrow.png`}
+                          src={`${ASSET_BASE}/shield.png`}
                           alt=""
-                          style={{
-                            imageRendering: "pixelated",
-                            transition: arrowFlying
-                              ? "transform 0.6s cubic-bezier(0.4, 0, 1, 1), opacity 0.15s"
-                              : "none",
-                            opacity: arrowFlying ? 1 : 0,
-                            transform: arrowFlying
-                              ? "scale(1.6) translateY(55px) rotate(135deg)"
-                              : "scale(0.2) translateY(-130px) rotate(135deg)",
-                          }}
-                          className="pointer-events-none absolute z-20 w-16"
+                          style={{ imageRendering: "pixelated" }}
+                          className={`h-full max-w-[33%] origin-bottom-left object-contain object-left-bottom transition-transform duration-200 ${
+                            isCurrent && isBlocking
+                              ? "translate-x-4 -translate-y-1 scale-110 rotate-6"
+                              : ""
+                          }`}
                         />
-                      )}
+                        <img
+                          src={`${ASSET_BASE}/sword.png`}
+                          alt=""
+                          style={{ imageRendering: "pixelated" }}
+                          className={`h-full max-w-[35%] origin-bottom-right object-contain object-right-bottom transition-transform duration-150 ${
+                            isCurrent && swordAttacking
+                              ? "-translate-x-3 -translate-y-4 -rotate-45"
+                              : ""
+                          }`}
+                        />
+                      </div>
+                    </>
+                  ) : (
+                    <div className="my-auto border-4 border-black bg-[#c6c6c6] p-5 text-center text-[#242424] shadow-[inset_4px_4px_0_#fff,inset_-4px_-4px_0_#555]">
+                      <p className="text-base font-bold text-[#146914]">
+                        ✓ Boss poražen!
+                      </p>
+                      <p className="mt-1 text-xs">
+                        Můžeš pokračovat šipkou dolů ▼
+                      </p>
                     </div>
+                  )}
 
-                    {/* Zbraně hráčky v popředí (štít vlevo, meč vpravo) */}
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 mx-auto h-[24dvh] max-w-[480px]">
-                      <img
-                        src={`${ASSET_BASE}/shield.png`}
-                        alt=""
-                        style={{ imageRendering: "pixelated" }}
-                        className={`absolute bottom-0 left-[10%] h-full origin-bottom-left object-contain transition-transform duration-200 ${
-                          isCurrent && isBlocking
-                            ? "translate-x-14 scale-125 rotate-12"
-                            : ""
-                        }`}
-                      />
-                      <img
-                        src={`${ASSET_BASE}/sword.png`}
-                        alt=""
-                        style={{ imageRendering: "pixelated" }}
-                        className={`absolute right-[10%] bottom-0 h-full origin-bottom-right object-contain transition-transform duration-150 ${
-                          isCurrent && swordAttacking
-                            ? "-translate-y-7 -rotate-45"
-                            : ""
-                        }`}
-                      />
-                    </div>
-
-                    {/* Tlačítka Krýt se / Útok */}
-                    <div className="z-20 mt-2 flex gap-4">
-                      <button
-                        type="button"
-                        onPointerDown={(e) => {
-                          e.currentTarget.setPointerCapture(e.pointerId);
-                          startBlocking(lvlName);
-                        }}
-                        onPointerUp={stopBlocking}
-                        onPointerCancel={stopBlocking}
-                        className={`${mcBtnClass} min-w-[110px] py-2.5 text-sm ${
-                          isCurrent && isBlocking ? "!bg-[#9e9e9e]" : ""
-                        }`}
-                      >
-                        Krýt se
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isCurrent && isBlocking}
-                        onClick={() => attackBoss(lvlName)}
-                        className={`${mcBtnClass} min-w-[110px] py-2.5 text-sm disabled:opacity-50`}
-                      >
-                        Útok
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <div className="border-4 border-black bg-[#c6c6c6] p-5 text-center text-[#242424] shadow-[inset_4px_4px_0_#fff,inset_-4px_-4px_0_#555]">
-                    <p className="text-base font-bold text-[#146914]">
-                      ✓ Boss poražen!
-                    </p>
-                    <p className="mt-1 text-xs">
-                      Můžeš pokračovat šipkou dolů ▼
-                    </p>
+                  {/* Stavový text uzamčení arény čistě nad spodním ovládacím panelem */}
+                  <div
+                    className={`w-full shrink-0 bg-black/45 py-1 text-center text-white transition-opacity duration-300 ${
+                      nextLevelUnlocked ? "opacity-0" : "opacity-100"
+                    }`}
+                  >
+                    <span className="text-xs font-bold drop-shadow-[2px_2px_0_#000]">
+                      🔒 {BOSS_LOCK_TEXT[lvlName]}
+                    </span>
                   </div>
-                )}
+                </section>
+              );
+            }
 
-                {/* Spodní zámek boss arény */}
-                <div
-                  className={`pointer-events-none absolute inset-x-0 bottom-0 flex h-[11vh] flex-col items-center justify-center bg-gradient-to-t from-black/90 via-black/55 to-transparent text-white transition-opacity duration-500 ${
-                    nextLevelUnlocked ? "opacity-0" : "opacity-100"
-                  }`}
-                >
-                  <span className="text-sm font-bold drop-shadow-[2px_2px_0_#000]">
-                    🔒 {BOSS_LOCK_TEXT[lvlName]}
-                  </span>
-                </div>
-              </section>
-            );
-          }
-
-          return null;
-        })}
+            return null;
+          })}
+        </div>
       </div>
+
+      {/* VYHRAZENÝ SPODNÍ OVLÁDACÍ PANEL (KRÝT SE, ÚTOK A ŠIPKY ▲ / ▼ BEZ PŘEKRYVU TEXTŮ A ZBRANÍ) */}
+      <footer className="z-30 w-full shrink-0 border-t-2 border-black bg-[#1c1919] px-3 pt-2 pb-[max(0.65rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto flex max-w-[480px] items-center justify-between gap-2.5">
+          {activeBossForControls ? (
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  startBlocking(activeBossForControls);
+                }}
+                onPointerUp={stopBlocking}
+                onPointerCancel={stopBlocking}
+                className={`${mcBtnClass} flex-1 min-h-[44px] px-2 py-2 text-center text-xs sm:text-sm ${
+                  isBlocking ? "!bg-[#9e9e9e]" : ""
+                }`}
+              >
+                Krýt se
+              </button>
+              <button
+                type="button"
+                disabled={isBlocking}
+                onClick={() => attackBoss(activeBossForControls)}
+                className={`${mcBtnClass} flex-1 min-h-[44px] px-2 py-2 text-center text-xs sm:text-sm disabled:opacity-50`}
+              >
+                Útok
+              </button>
+            </div>
+          ) : (
+            <div className="flex min-w-0 flex-1 items-center">
+              {hasWon && !winModalOpen && (
+                <button
+                  type="button"
+                  onClick={() => setWinModalOpen(true)}
+                  className={`${mcBtnClass} text-xs`}
+                >
+                  🎁 Otevřít dárky
+                </button>
+              )}
+            </div>
+          )}
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            <McArrowButton
+              dir="up"
+              disabled={currentLevel === 0}
+              onClick={() => {
+                playSound("click.mp3");
+                goToLevel(currentLevel - 1);
+              }}
+            />
+            <McArrowButton
+              dir="down"
+              disabled={currentLevel >= LEVEL_NAMES.length - 1}
+              onClick={() => {
+                playSound("click.mp3");
+                goToLevel(currentLevel + 1);
+              }}
+            />
+          </div>
+        </div>
+      </footer>
 
       {/* ================= MODÁLNÍ OKNA PŘESNĚ PODLE ORIGINÁLU ================= */}
 
@@ -2104,7 +2280,6 @@ export default function OctoberGame({ month }: { month: MonthData }) {
                 type="button"
                 onClick={() => {
                   playSound("click.mp3");
-                  if (audioRef.current) audioRef.current.pause();
                   setPlayingDisc(null);
                   setWinModalOpen(false);
                 }}
@@ -2114,9 +2289,7 @@ export default function OctoberGame({ month }: { month: MonthData }) {
               </button>
               <Link
                 href={`/${month.slug}/`}
-                onClick={() => {
-                  if (audioRef.current) audioRef.current.pause();
-                }}
+                onClick={() => setPlayingDisc(null)}
                 className={`${mcBtnClass} flex flex-1 items-center justify-center !bg-[#55FF55] py-3 text-xs !text-black no-underline`}
               >
                 Zpátky ke kalendáři ♥

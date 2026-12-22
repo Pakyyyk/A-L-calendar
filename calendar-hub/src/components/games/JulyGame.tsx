@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MonthData } from "@/data/months";
+import { useUnlockedAchievements } from "@/lib/achievements";
+import { useDevUnlocked } from "@/lib/devMode";
 import { playSfx, triggerHaptic } from "@/lib/sound";
 import {
   BOY_BACK,
@@ -15,9 +17,12 @@ import {
   randInt,
 } from "@/components/games/shared/pixelArt";
 import {
+  DevSkipButton,
   GameEndOverlay,
   GameIntroCard,
   GameTopBar,
+  saveEndlessBestScore,
+  useEndlessBestScore,
 } from "@/components/games/shared/GameOverlays";
 
 /* =====================================================================
@@ -110,14 +115,23 @@ export default function JulyGame({ month }: { month: MonthData }) {
 
   const [phase, setPhase] = useState<Phase>("intro");
   const [timeLeftUI, setTimeLeftUI] = useState(BIKE_DURATION_SEC);
+  const [isEndless, setIsEndless] = useState(false);
+  const [endlessDistUI, setEndlessDistUI] = useState(0);
   const [basket, setBasket] = useState<string[]>([]);
   const [shopFailReason, setShopFailReason] = useState("");
   const [showListModal, setShowListModal] = useState(false);
+
+  const endlessBestUI = useEndlessBestScore(month.slug);
+  const unlocked = useUnlockedAchievements();
+  const devUnlocked = useDevUnlocked();
+  const canPlayEndless = unlocked.includes(month.slug) || devUnlocked;
 
   const gameRef = useRef({
     H: 290,
     t: 0,
     phase: "intro" as Phase,
+    endless: false,
+    distance: 0,
     elapsed: 0,
     scroll: 0,
     laneIndex: 2, // začínáme v pravém vnitřním pruhu (náš směr!)
@@ -173,16 +187,20 @@ export default function JulyGame({ month }: { month: MonthData }) {
     window.addEventListener("keydown", onKey);
 
     const spawnCar = () => {
-      // Nikdy nezablokujeme všechny 4 pruhy v horním pásmu (vždy necháme aspoň 2 pruhy volné!)
+      // Vždy necháme bezpečný průjezd (v nekonečném módu při vysoké rychlosti povolíme až 3 obsazené pruhy ze 4)
+      const maxBusy = G.endless && G.elapsed > 35 ? 3 : 2;
       const busyLanes = new Set(
-        G.cars.filter((c) => c.y < 86).map((c) => c.lane)
+        G.cars.filter((c) => c.y < 84).map((c) => c.lane)
       );
-      if (busyLanes.size >= 2) return;
+      if (busyLanes.size >= maxBusy) return;
 
       const available = [0, 1, 2, 3].filter((l) => !busyLanes.has(l));
       if (available.length === 0) return;
       const lane = available[randInt(available.length)];
       const oncoming = lane < 2; // Levé 2 pruhy (0, 1) = protisměr; pravé 2 pruhy (2, 3) = náš směr!
+      const speedMult = G.endless
+        ? 1 + Math.min(1.6, G.elapsed * 0.012)
+        : 1;
 
       G.cars.push({
         lane,
@@ -190,7 +208,7 @@ export default function JulyGame({ month }: { month: MonthData }) {
         y: -32,
         w: 16,
         h: 26,
-        speed: oncoming ? rand(76, 98) : rand(34, 48),
+        speed: (oncoming ? rand(76, 98) : rand(34, 48)) * speedMult,
         oncoming,
         color: CAR_COLORS[randInt(CAR_COLORS.length)],
       });
@@ -210,14 +228,22 @@ export default function JulyGame({ month }: { month: MonthData }) {
 
         G.elapsed += dt;
         const progress = clamp01(G.elapsed / BIKE_DURATION_SEC);
-        const roadSpeed = 66 + progress * 18;
+        const roadSpeed = G.endless
+          ? 68 + G.elapsed * 1.35
+          : 66 + progress * 18;
         G.scroll += roadSpeed * dt;
+        G.distance = Math.floor(G.scroll * 0.25);
 
-        if (BIKE_DURATION_SEC - G.elapsed > 2.5) {
+        if (G.endless || BIKE_DURATION_SEC - G.elapsed > 2.5) {
           G.spawnT -= dt;
           if (G.spawnT <= 0) {
             spawnCar();
-            G.spawnT = rand(0.62, 1.05) * (1 - progress * 0.22);
+            if (G.endless) {
+              const ramp = Math.min(0.7, G.elapsed * 0.008);
+              G.spawnT = rand(0.58, 0.98) * (1 - ramp);
+            } else {
+              G.spawnT = rand(0.62, 1.05) * (1 - progress * 0.22);
+            }
           }
         }
 
@@ -237,6 +263,10 @@ export default function JulyGame({ month }: { month: MonthData }) {
 
           if (hitBoy || hitGirl) {
             G.phase = "bikeCrash";
+            if (G.endless) {
+              setEndlessDistUI(G.distance);
+              saveEndlessBestScore(month.slug, G.distance);
+            }
             setPhase("bikeCrash");
             return;
           }
@@ -244,12 +274,16 @@ export default function JulyGame({ month }: { month: MonthData }) {
         G.cars = G.cars.filter((c) => c.y < G.H + 40);
 
         uiAcc += dt;
-        if (uiAcc > 0.2) {
+        if (uiAcc > 0.14) {
           uiAcc = 0;
-          setTimeLeftUI(Math.max(0, BIKE_DURATION_SEC - G.elapsed));
+          if (G.endless) {
+            setEndlessDistUI(G.distance);
+          } else {
+            setTimeLeftUI(Math.max(0, BIKE_DURATION_SEC - G.elapsed));
+          }
         }
 
-        if (G.elapsed >= BIKE_DURATION_SEC) {
+        if (!G.endless && G.elapsed >= BIKE_DURATION_SEC) {
           G.cars = [];
           G.enterT = 0;
           G.phase = "enteringStore";
@@ -473,7 +507,7 @@ export default function JulyGame({ month }: { month: MonthData }) {
       ro.disconnect();
       window.removeEventListener("keydown", onKey);
     };
-  }, []);
+  }, [month.slug]);
 
   // Okamžitý Subway Surfers swipe mezi pruhy (reaguje hned při švihu bez čekání na zvednutí prstu!)
   const handleRoadPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -517,8 +551,10 @@ export default function JulyGame({ month }: { month: MonthData }) {
     }
   };
 
-  const startBikeStage = () => {
+  const startBikeStage = (endlessMode = false) => {
     const G = gameRef.current;
+    G.endless = endlessMode;
+    G.distance = 0;
     G.elapsed = 0;
     G.scroll = 0;
     G.laneIndex = 2;
@@ -527,6 +563,8 @@ export default function JulyGame({ month }: { month: MonthData }) {
     G.cars = [];
     G.spawnT = 0.85;
     G.phase = "biking";
+    setIsEndless(endlessMode);
+    setEndlessDistUI(0);
     setBasket([]);
     setTimeLeftUI(BIKE_DURATION_SEC);
     setPhase("biking");
@@ -583,6 +621,36 @@ export default function JulyGame({ month }: { month: MonthData }) {
     setPhase("won");
   };
 
+  const handleDevSkip = () => {
+    const G = gameRef.current;
+    if (phase === "intro" || phase === "bikeCrash") {
+      startBikeStage(false);
+      return;
+    }
+    if (phase === "biking") {
+      G.endless = false;
+      setIsEndless(false);
+      G.cars = [];
+      G.elapsed = BIKE_DURATION_SEC;
+      G.enterT = 0;
+      G.phase = "enteringStore";
+      setTimeLeftUI(0);
+      setPhase("enteringStore");
+      return;
+    }
+    if (phase === "enteringStore") {
+      G.phase = "shopping";
+      setPhase("shopping");
+      return;
+    }
+    if (phase === "shopping" || phase === "shopFail") {
+      setBasket(REQUIRED_LIST.map((r) => r.id));
+      setShopFailReason("");
+      G.phase = "won";
+      setPhase("won");
+    }
+  };
+
   const isShoppingStage =
     phase === "shopping" || phase === "shopFail" || phase === "won";
 
@@ -611,15 +679,19 @@ export default function JulyGame({ month }: { month: MonthData }) {
           stat={
             isShoppingStage
               ? `${totalSpent}/${BUDGET_LIMIT} Kč`
-              : formatTime(timeLeftUI)
+              : isEndless
+                ? `${endlessDistUI} m`
+                : formatTime(timeLeftUI)
           }
           progress={
-            phase === "biking"
+            phase === "biking" && !isEndless
               ? 1 - timeLeftUI / BIKE_DURATION_SEC
               : undefined
           }
           progressColor="#e0a92b"
         />
+
+        <DevSkipButton onSkip={handleDevSkip} hidden={phase === "won"} />
 
         {/* FÁZE 2: NÁKUP VE VEČERCE S ROZPOČTEM A SEZNAMEM */}
         {isShoppingStage && (
@@ -745,7 +817,10 @@ export default function JulyGame({ month }: { month: MonthData }) {
               "🧋 Ve večerce pak musíš nakoupit všech 8 věcí na vaření do 370 Kč.",
             ]}
             startLabel="Šlápneme do toho!"
-            onStart={startBikeStage}
+            onStart={() => startBikeStage(false)}
+            showEndless={canPlayEndless}
+            onStartEndless={() => startBikeStage(true)}
+            endlessBestText={`Rekord: ${endlessBestUI} m`}
           />
         )}
 
@@ -753,9 +828,13 @@ export default function JulyGame({ month }: { month: MonthData }) {
           <GameEndOverlay
             month={month}
             variant="lose"
-            badgeText={`Do večerky zbývalo: ${formatTime(timeLeftUI)}`}
+            badgeText={
+              isEndless
+                ? `Skóre: ${endlessDistUI} m • Rekord: ${endlessBestUI} m`
+                : `Do večerky zbývalo: ${formatTime(timeLeftUI)}`
+            }
             title="Pozor, auto, lásko! 🚗"
-            onRetry={startBikeStage}
+            onRetry={() => startBikeStage(isEndless)}
           />
         )}
 
@@ -779,7 +858,7 @@ export default function JulyGame({ month }: { month: MonthData }) {
             title="Jedem si udělat mňamku do karavanu!"
             subtitle="Všechno máme a vešla ses do rozpočtu (opravdu obdivuhodné 😂)"
             retryLabel="Jedeme znovu"
-            onRetry={startBikeStage}
+            onRetry={() => startBikeStage(false)}
           />
         )}
       </div>

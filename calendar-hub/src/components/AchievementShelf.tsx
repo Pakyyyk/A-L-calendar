@@ -229,7 +229,7 @@ export default function AchievementShelf() {
               {selectedIsUnlocked ? selected.title : "Ještě zamčené tajemství 🔒"}
             </p>
             <p className="mt-0.5 text-xs leading-snug text-[#5c3e28]">
-              {selected.hint}
+              {selectedIsUnlocked ? selected.hint : "???"}
             </p>
           </div>
 

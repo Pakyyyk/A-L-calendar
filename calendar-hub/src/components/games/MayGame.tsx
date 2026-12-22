@@ -11,6 +11,7 @@ import {
   rand,
 } from "@/components/games/shared/pixelArt";
 import {
+  DevSkipButton,
   GameEndOverlay,
   GameIntroCard,
   GameTopBar,
@@ -878,6 +879,60 @@ export default function MayGame({ month }: { month: MonthData }) {
     setPhase("chop");
   };
 
+  const handleDevSkip = () => {
+    const S = stateRef.current;
+    if (!S) return;
+    if (S.phase === "intro" || S.phase === "burnt") {
+      startGame();
+      return;
+    }
+    if (S.phase === "chop") {
+      if (S.chopCuts < 4) {
+        S.chopCuts = 4;
+        setChopCountUI(4);
+      } else {
+        S.chopCuts = 7;
+        setChopCountUI(7);
+        S.phase = "fry";
+        S.fryHeat = 0.68;
+        S.fryingActive = true;
+        setFryZoneUI("golden");
+        setPhase("fry");
+      }
+      return;
+    }
+    if (S.phase === "fry") {
+      S.fryingActive = false;
+      S.phase = "grill";
+      setPhase("grill");
+      return;
+    }
+    if (S.phase === "grill") {
+      S.grillSlots = S.grillSlots.map((slot) => ({
+        ...slot,
+        cook: 0.72,
+        done: true,
+      }));
+      setGrillReadyCount(0);
+      S.phase = "plate";
+      setPhase("plate");
+      return;
+    }
+    if (S.phase === "plate") {
+      if (!S.platedSteak || !S.platedFries || !S.platedBurger) {
+        S.platedSteak = true;
+        S.platedFries = true;
+        S.platedBurger = true;
+        setPlatedAllUI(true);
+      } else {
+        S.pouringWine = false;
+        S.wineLevel = 0.9;
+        S.phase = "won";
+        setPhase("won");
+      }
+    }
+  };
+
   return (
     <main className="wood-desk-bg fixed inset-0 flex justify-center overflow-hidden select-none">
       <div
@@ -910,6 +965,8 @@ export default function MayGame({ month }: { month: MonthData }) {
                     : "Hostina"
           }
         />
+
+        <DevSkipButton onSkip={handleDevSkip} hidden={phase === "won"} />
 
         {phase === "intro" && (
           <GameIntroCard

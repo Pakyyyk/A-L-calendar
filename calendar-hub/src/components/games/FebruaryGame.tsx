@@ -4,6 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { MonthData } from "@/data/months";
 import { unlockAchievement } from "@/lib/achievements";
+import {
+  DevSkipButton,
+  GameDifficultyBadge,
+} from "@/components/games/shared/GameOverlays";
 
 /* =====================================================================
    ÚNOR – Hanácká vodka, džus & otisk rukou na černé plátno (pixel art)
@@ -85,39 +89,6 @@ const PURPLE_STAMP_PAL: Palette = {
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const clamp01 = (v: number) => clamp(v, 0, 1);
-
-function pxLine(
-  ctx: CanvasRenderingContext2D,
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  color: string
-) {
-  x0 = Math.round(x0);
-  y0 = Math.round(y0);
-  x1 = Math.round(x1);
-  y1 = Math.round(y1);
-  const dx = Math.abs(x1 - x0);
-  const dy = -Math.abs(y1 - y0);
-  const sx = x0 < x1 ? 1 : -1;
-  const sy = y0 < y1 ? 1 : -1;
-  let err = dx + dy;
-  ctx.fillStyle = color;
-  for (;;) {
-    ctx.fillRect(x0, y0, 1, 1);
-    if (x0 === x1 && y0 === y1) break;
-    const e2 = 2 * err;
-    if (e2 >= dy) {
-      err += dy;
-      x0 += sx;
-    }
-    if (e2 <= dx) {
-      err += dx;
-      y0 += sy;
-    }
-  }
-}
 
 function makeHandSprite(pal: Palette): HTMLCanvasElement {
   const c = document.createElement("canvas");
@@ -1193,6 +1164,62 @@ export default function FebruaryGame({ month }: { month: MonthData }) {
     S?.attemptStamp?.();
   };
 
+  const handleDevSkip = () => {
+    const S = stateRef.current;
+    if (!S) return;
+    if (S.phase === "intro") {
+      startMixing();
+      return;
+    }
+    if (S.phase === "vodka") {
+      if (S.vodka < MIN_VODKA) {
+        S.vodka = 0.35;
+        setVodkaPct(35);
+        setCanFinishVodka(true);
+      }
+      S.pouringVodka = false;
+      S.vodkaTilt = 0;
+      S.phase = "juice";
+      setPhase("juice");
+      return;
+    }
+    if (S.phase === "juice") {
+      S.pouringJuice = false;
+      S.juiceTilt = 0;
+      S.juice = FULL_GLASS - S.vodka;
+      S.drinkT = 0;
+      S.phase = "drinking";
+      setPhase("drinking");
+      return;
+    }
+    if (S.phase === "drinking") {
+      const cy = Math.round(S.H * 0.46);
+      S.anchorX = W / 2 + 22;
+      S.anchorY = cy + 20;
+      S.handX = S.anchorX;
+      S.handY = S.anchorY;
+      S.ghostX = S.anchorX;
+      S.ghostY = S.anchorY;
+      S.phase = "painting";
+      setPhase("painting");
+      return;
+    }
+    if (S.phase === "painting" || S.phase === "miss") {
+      S.stampX = W / 2;
+      S.stampY = Math.round(S.H * 0.46) + 1;
+      S.stampT = 0;
+      S.phase = "stamped";
+      setPhase("stamped");
+      unlockAchievement(month.slug);
+      return;
+    }
+    if (S.phase === "stamped") {
+      S.phase = "won";
+      setPhase("won");
+      unlockAchievement(month.slug);
+    }
+  };
+
   const wobbleLabel =
     vodkaPct < 25
       ? `Nalej aspoň po rysku MIN (25 %)`
@@ -1238,16 +1265,21 @@ export default function FebruaryGame({ month }: { month: MonthData }) {
           </div>
         </div>
 
+        <DevSkipButton onSkip={handleDevSkip} hidden={phase === "won"} />
+
         {/* Úvodní karta */}
         {phase === "intro" && (
           <div className="absolute inset-0 flex items-end justify-center bg-[#140a05]/45 p-3.5 pb-[max(1.1rem,env(safe-area-inset-bottom))]">
             <div className="animate-sheet-up pixel-paper w-full p-4">
-              <p className="font-pixel-title text-[10px] uppercase tracking-widest text-[#9e3352]">
-                Únor • Naše hra
-              </p>
-              <h1 className="mt-0.5 text-xl font-bold text-[#2b190e]">
-                Vodka & plátno
-              </h1>
+              <div className="border-b-2 border-dashed border-[#d6bf98] pb-2.5">
+                <p className="font-pixel-title text-[10px] uppercase tracking-widest text-[#9e3352]">
+                  Únor • Naše hra
+                </p>
+                <h1 className="mt-0.5 text-xl font-bold text-[#2b190e]">
+                  Vodka & plátno
+                </h1>
+                <GameDifficultyBadge monthSlug={month.slug} />
+              </div>
               <ul className="mt-3 space-y-1.5 text-sm leading-snug text-[#3d2516]">
                 <li>
                   🍾 Nejdřív si namíchej <b>drink</b>.
