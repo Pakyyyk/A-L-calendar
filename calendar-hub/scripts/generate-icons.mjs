@@ -1,51 +1,71 @@
-// Generátor pixel-art ikon (dřevěný kalendář se srdíčkem) pro PWA i nativní Android aplikaci
+// Generátor pixel-art ikon kalendáře pro PWA, favicon i nativní Android aplikaci.
+// Hlavní grafika kalendáře drží přísnou 62% safe-zónu (řádky/sloupce 8..31 ve 40×40 mřížce),
+// takže Android adaptive icon (kruh/squircle) nikdy neořízne rohy ani kroužky kalendáře.
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 
-// 24×24 pixel-art ikona našeho kalendáře v dřevěném bločku
-const GRID = [
-  "bbbbbbbbbbbbbbbbbbbbbbbb",
-  "bbbbbbbbbbbbbbbbbbbbbbbb",
-  "bbbb..kkkkkkkkkkkk..bbbb",
-  "bbbb.kddddddddddddk.bbbb",
-  "bbbb.keeeeeeeeeeeek.bbbb",
-  "bbbbkppppppppppppppkbbbb",
-  "bbbbkpwwwwwwwwwwwwpkbbbb",
-  "bbbbkpwsssssssssswpkbbbb",
-  "bbbbkpws..rr..rr.wpkbbbb",
-  "bbbbkpws.rrrrrrrrwpkbbbb",
-  "bbbbkpws.rrrrrrrrwpkbbbb",
-  "bbbbkpws..rrrrrr.wpkbbbb",
-  "bbbbkpws...rrrr..wpkbbbb",
-  "bbbbkpws....rr...wpkbbbb",
-  "bbbbkpwsssssssssswpkbbbb",
-  "bbbbkpwwwwwwwwwwwwpkbbbb",
-  "bbbkkppppppppppppppkkbbb",
-  "bbkhhhhhhhhhhhhhhhhhhkbb",
-  "bbkwwwwwwwwwwwwwwwwwwkbb",
-  "bbkwooooooHRRoooooooWkbb",
-  "bbkwooooooRRRRooooooWkbb",
-  "bbkWWWWWWWWrrWWWWWWWWkbb",
-  "bbbkkkkkkkkkkkkkkkkkkbbb",
-  "bbbbbbbbbbbbbbbbbbbbbbbb",
+// 40×40 mřížka: celý kalendář je v x=8..31, y=8..31 (24/40 = 60 % šířky i výšky, rohy zaoblené -> <62 % kruh!)
+const SAFE_GRID = [
+  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "bbbbbbbbbbbb..kkk......kkk..bbbbbbbbbbbb",
+  "bbbbbbbbbbbb..ksk......ksk..bbbbbbbbbbbb",
+  "bbbbbbbbbb.kkkkkkkkkkkkkkkkkk.bbbbbbbbbb",
+  "bbbbbbbbbbkRRRRRRRRRRRRRRRRRRkbbbbbbbbbb",
+  "bbbbbbbbbbkRhhhhhhhhhhhhhhhhRkbbbbbbbbbb",
+  "bbbbbbbbbbkRRRRRkkRRRRkkRRRRRkbbbbbbbbbb",
+  "bbbbbbbbbbkddddddddddddddddddkbbbbbbbbbb",
+  "bbbbbbbbbbkkkkkkkkkkkkkkkkkkkkbbbbbbbbbb",
+  "bbbbbbbbbbkwwwwwwwwwwwwwwwwwwkbbbbbbbbbb",
+  "bbbbbbbbbbkwppppppppppppppppwkbbbbbbbbbb",
+  "bbbbbbbbbbkwpppggppggppggpppwkbbbbbbbbbb",
+  "bbbbbbbbbbkwpppggppggppggpppwkbbbbbbbbbb",
+  "bbbbbbbbbbkwppppppppppppppppwkbbbbbbbbbb",
+  "bbbbbbbbbbkwpppggppprrprrpppwkbbbbbbbbbb",
+  "bbbbbbbbbbkwpppggpprrrrrrrppwkbbbbbbbbbb",
+  "bbbbbbbbbbkwppppppprrrrrrrppwkbbbbbbbbbb",
+  "bbbbbbbbbbkwpppggppprrrrrpppwkbbbbbbbbbb",
+  "bbbbbbbbbbkwpppggpppprrrppppwkbbbbbbbbbb",
+  "bbbbbbbbbbkwpppppppppprpppppwkbbbbbbbbbb",
+  "bbbbbbbbbbkwppppppppppppppppwkbbbbbbbbbb",
+  "bbbbbbbbbbkeeeeeeeeeeeeeeeeeekbbbbbbbbbb",
+  "bbbbbbbbbbbkkkkkkooooookkkkkkbbbbbbbbbbb",
+  "bbbbbbbbbbbb....kooooook....bbbbbbbbbbbb",
+  "bbbbbbbbbbbb.....kkkkkk.....bbbbbbbbbbbb",
+  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
 ];
 
+// Kompaktní výřez (28×28 ze středu) pro malý 32×32 favicon v záložce prohlížeče
+const FAVICON_GRID = SAFE_GRID.slice(6, 34).map((row) => row.slice(6, 34));
+
 const PAL = {
-  b: [0x26, 0x18, 0x10, 255], // teplé dřevěné pozadí
+  b: [0x26, 0x18, 0x10, 255], // teplé tmavě dřevěné pozadí (#261810)
   ".": [0x26, 0x18, 0x10, 255],
-  k: [0x1c, 0x0e, 0x07, 255], // tmavý obrys
-  d: [0xcb, 0xb5, 0x92, 255], // zadní kartičky
-  e: [0xe3, 0xd0, 0xad, 255], // prostřední kartičky
-  p: [0xfb, 0xf2, 0xdf, 255], // přední krémová kartička
-  w: [0xff, 0xfa, 0xf0, 255], // světlá hrana / odlesk
-  s: [0xf2, 0xe2, 0xc4, 255], // vnitřek kartičky
-  r: [0xc9, 0x4e, 0x4e, 255], // červené srdíčko
-  R: [0xe0, 0x6f, 0x61, 255], // srdíčko na dřevě
-  H: [0xf2, 0x9b, 0x8e, 255],
-  h: [0xc8, 0x8d, 0x55, 255], // horní hrana dřevěného bločku
-  o: [0x8f, 0x5b, 0x34, 255], // dubové dřevo
-  W: [0x6e, 0x44, 0x26, 255], // stín dřeva
+  k: [0x18, 0x0c, 0x06, 255], // ostrý tmavý pixel obrys
+  s: [0xe6, 0xdf, 0xd3, 255], // kovové kroužky vazby kalendáře
+  R: [0xc9, 0x44, 0x44, 255], // červené záhlaví kalendáře
+  h: [0xe8, 0x74, 0x6b, 255], // odlesk na červeném záhlaví
+  d: [0x96, 0x2c, 0x2c, 255], // stín záhlaví kalendáře
+  w: [0xff, 0xfb, 0xf2, 255], // světlý okraj listu kalendáře
+  p: [0xf7, 0xed, 0xd8, 255], // krémový papír kalendáře
+  e: [0xdf, 0xca, 0xa4, 255], // spodní hrana štosu listů
+  g: [0x7c, 0x60, 0x46, 255], // políčka dnů v mřížce kalendáře
+  r: [0xd6, 0x3e, 0x4e, 255], // zvýrazněné červené srdíčko data
+  o: [0x96, 0x61, 0x3a, 255], // malý dubový stojánek pod kalendářem
 };
 
 function crc32(buf) {
@@ -66,10 +86,10 @@ function chunk(type, data) {
   return Buffer.concat([len, t, data, crc]);
 }
 
-function makePng(size, round = false) {
+function makePngFromGrid(grid, size, { round = false, transparentBg = false } = {}) {
   const raw = Buffer.alloc(size * (1 + size * 4));
-  const gw = GRID[0].length;
-  const gh = GRID.length;
+  const gw = grid[0].length;
+  const gh = grid.length;
   const cx = (size - 1) / 2;
   const rMax = size / 2;
 
@@ -79,7 +99,11 @@ function makePng(size, round = false) {
     const gy = Math.min(gh - 1, Math.floor((y / size) * gh));
     for (let x = 0; x < size; x++) {
       const gx = Math.min(gw - 1, Math.floor((x / size) * gw));
-      let rgba = PAL[GRID[gy][gx]] || PAL.b;
+      const cell = grid[gy][gx];
+      let rgba = PAL[cell] || PAL.b;
+      if (transparentBg && (cell === "b" || cell === ".")) {
+        rgba = [0, 0, 0, 0];
+      }
       if (round) {
         const dist = Math.hypot(x - cx, y - cx);
         if (dist > rMax) rgba = [0, 0, 0, 0];
@@ -107,12 +131,39 @@ function makePng(size, round = false) {
   ]);
 }
 
+function makeIcoFromPng(pngBuf, size = 32) {
+  const header = Buffer.alloc(6);
+  header.writeUInt16LE(0, 0); // reserved
+  header.writeUInt16LE(1, 2); // type 1 = ICO
+  header.writeUInt16LE(1, 4); // 1 image
+
+  const dir = Buffer.alloc(16);
+  dir[0] = size === 256 ? 0 : size;
+  dir[1] = size === 256 ? 0 : size;
+  dir[2] = 0;
+  dir[3] = 0;
+  dir.writeUInt16LE(1, 4); // planes
+  dir.writeUInt16LE(32, 6); // 32 bpp
+  dir.writeUInt32LE(pngBuf.length, 8);
+  dir.writeUInt32LE(6 + 16, 12); // offset
+
+  return Buffer.concat([header, dir, pngBuf]);
+}
+
 const root = process.cwd();
 const pubIcons = path.join(root, "public", "icons");
 fs.mkdirSync(pubIcons, { recursive: true });
-fs.writeFileSync(path.join(pubIcons, "icon-192.png"), makePng(192));
-fs.writeFileSync(path.join(pubIcons, "icon-512.png"), makePng(512));
+fs.writeFileSync(path.join(pubIcons, "icon-192.png"), makePngFromGrid(SAFE_GRID, 192));
+fs.writeFileSync(path.join(pubIcons, "icon-512.png"), makePngFromGrid(SAFE_GRID, 512));
 
+// Favicon v src/app/favicon.ico
+const appFavicon = path.join(root, "src", "app", "favicon.ico");
+if (fs.existsSync(path.dirname(appFavicon))) {
+  const favPng = makePngFromGrid(FAVICON_GRID, 32, { round: false });
+  fs.writeFileSync(appFavicon, makeIcoFromPng(favPng, 32));
+}
+
+// Android launcher + adaptive foreground ikony (62% safe zóna proti ořezu na mobilu)
 const androidRes = path.join(root, "android", "app", "src", "main", "res");
 if (fs.existsSync(androidRes)) {
   const mipmaps = [
@@ -125,10 +176,16 @@ if (fs.existsSync(androidRes)) {
   for (const [folder, launcherSz, fgSz] of mipmaps) {
     const dir = path.join(androidRes, folder);
     if (!fs.existsSync(dir)) continue;
-    fs.writeFileSync(path.join(dir, "ic_launcher.png"), makePng(launcherSz));
-    fs.writeFileSync(path.join(dir, "ic_launcher_round.png"), makePng(launcherSz, true));
-    fs.writeFileSync(path.join(dir, "ic_launcher_foreground.png"), makePng(fgSz));
+    fs.writeFileSync(path.join(dir, "ic_launcher.png"), makePngFromGrid(SAFE_GRID, launcherSz));
+    fs.writeFileSync(
+      path.join(dir, "ic_launcher_round.png"),
+      makePngFromGrid(SAFE_GRID, launcherSz, { round: true })
+    );
+    fs.writeFileSync(
+      path.join(dir, "ic_launcher_foreground.png"),
+      makePngFromGrid(SAFE_GRID, fgSz, { transparentBg: true })
+    );
   }
 }
 
-console.log("Pixel-art ikony vygenerovány.");
+console.log("Nové pixel-art ikony kalendáře (62% safe-zone) vygenerovány.");

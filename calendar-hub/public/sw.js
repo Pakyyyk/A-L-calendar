@@ -1,4 +1,4 @@
-const CACHE_NAME = "kalendar-al-v1";
+const CACHE_NAME = "kalendar-al-v2";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

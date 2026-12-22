@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { months, getMonthBySlug } from "@/data/months";
-import GamePlaceholder from "@/components/GamePlaceholder";
+import MonthGameRouter from "@/components/GamePlaceholder";
 
 type PageProps = {
   params: Promise<{ month: string }>;
@@ -20,5 +20,5 @@ export default async function MonthGamePage({ params }: PageProps) {
     notFound();
   }
 
-  return <GamePlaceholder month={data} />;
+  return <MonthGameRouter month={data} />;
 }

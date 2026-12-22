@@ -1,15 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { months } from "@/data/months";
+import { events, useCustomEvents } from "@/data/events";
+import { ACHIEVEMENTS, useUnlockedAchievements } from "@/lib/achievements";
+import { playSfx, setSoundMuted, useSoundMuted } from "@/lib/sound";
 import DevToggle from "@/components/DevToggle";
 import AchievementShelf from "@/components/AchievementShelf";
 
 type Stage = "cover" | "opening" | "menu";
 
-const CW = 160;
-const OPEN_DURATION = 0.95; // délka animace přiblížení a otočení listů (v sekundách)
+const CW = 180;
+const OPEN_DURATION = 0.92; // délka animace přiblížení a otočení listů (v sekundách)
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const easeInOut = (t: number) =>
@@ -24,12 +27,55 @@ interface Mote {
   size: number;
 }
 
+interface MemorySpotlight {
+  emoji: string;
+  label: string;
+  subtitle: string;
+  monthSlug: string;
+  monthName: string;
+}
+
+// Drobné bitmapové písmo pro nápis "Leden" a "01" přímo na lednové kartičce (01.jpg)
+const LEDEN_BITMAP = [
+  "1000.000.001.000.000",
+  "1000.111.001.111.110",
+  "1000.111.111.111.101",
+  "1000.100.101.100.101",
+  "1111.011.111.011.101",
+];
+
+const ZERO_ONE_BITMAP = [
+  "111.010",
+  "101.110",
+  "101.010",
+  "101.010",
+  "111.111",
+];
+
 export default function DeskCalendarHome() {
   const [stage, setStage] = useState<Stage>("cover");
+  const [spotlight, setSpotlight] = useState<MemorySpotlight | null>(null);
+
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const menuScrollRef = useRef<HTMLElement>(null);
   const stageRef = useRef<Stage>("cover");
   const openTRef = useRef(0);
+
+  const unlocked = useUnlockedAchievements();
+  const customEvents = useCustomEvents();
+  const soundMuted = useSoundMuted();
+
+  const allEvents = useMemo(
+    () => [...events, ...customEvents],
+    [customEvents]
+  );
+
+  // Aktuální měsíc podle kalendáře v telefonu (0..11)
+  const currentCalendarMonth = useMemo(() => {
+    const idx = new Date().getMonth();
+    return months[idx] ?? months[0];
+  }, []);
 
   // Pokud se vracíme z konkrétního měsíce (/?open=1), rovnou ukážeme otevřené menu měsíců
   useEffect(() => {
@@ -52,11 +98,14 @@ export default function DeskCalendarHome() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    let CH = 284;
+    let CH = 320;
     const resize = () => {
       const rect = wrap.getBoundingClientRect();
       if (!rect.width) return;
-      CH = Math.max(240, Math.min(360, Math.round((CW * rect.height) / rect.width)));
+      CH = Math.max(
+        270,
+        Math.min(390, Math.round((CW * rect.height) / rect.width))
+      );
       canvas.width = CW;
       canvas.height = CH;
     };
@@ -64,18 +113,261 @@ export default function DeskCalendarHome() {
     const ro = new ResizeObserver(resize);
     ro.observe(wrap);
 
-    // Prachová zrnka plovoucí ve slunečních paprscích
-    const motes: Mote[] = Array.from({ length: 24 }, (_, i) => ({
-      x: (i * 19) % CW,
-      y: 25 + ((i * 37) % 195),
-      vx: 1.4 + (i % 3) * 0.5,
-      vy: -0.6 - (i % 4) * 0.25,
-      phase: i * 0.8,
-      size: i % 5 === 0 ? 2 : 1,
+    // Jemná zlatavá zrnka prachu ve slunečním světle
+    const motes: Mote[] = Array.from({ length: 16 }, (_, i) => ({
+      x: (i * 23) % CW,
+      y: 35 + ((i * 41) % 190),
+      vx: 1.1 + (i % 3) * 0.4,
+      vy: -0.45 - (i % 3) * 0.2,
+      phase: i * 0.9,
+      size: 1,
     }));
 
-    // Vykreslí jednu kartičku měsíce (přední nebo otáčející se list)
-    const drawCalendarSheet = (
+    const drawBitmapGlyph = (
+      rows: string[],
+      ox: number,
+      oy: number,
+      color: string
+    ) => {
+      ctx.fillStyle = color;
+      rows.forEach((r, ry) => {
+        for (let rx = 0; rx < r.length; rx++) {
+          if (r[rx] === "1") ctx.fillRect(ox + rx, oy + ry, 1, 1);
+        }
+      });
+    };
+
+    // Věrné pixel-art vykreslení naší lednové stránky (public/calendar/01.jpg)
+    const drawJanuaryCard = (
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      shade = 0
+    ) => {
+      // Ostrý pixelový obrys kartičky
+      ctx.fillStyle = "#1f1109";
+      ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+
+      // Čistě bílý fotopapír (jako skutečný vytištěný kalendář 01.jpg)
+      ctx.fillStyle =
+        shade > 0.35 ? "#e6dfd2" : shade > 0.15 ? "#f2ece0" : "#fcfbf7";
+      ctx.fillRect(x, y, w, h);
+
+      // Jemný odlesk levé a horní hrany papíru
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(x, y, w, 1);
+      ctx.fillRect(x, y, 1, h);
+
+      if (h < 40) return;
+
+      /* --- 1. HORNÍ LEVÁ FOTKA Z 01.JPG (my dva venku před sgrafitovou fasádou) --- */
+      const p1x = x + 5;
+      const p1y = y + 5;
+      const p1w = 43;
+      const p1h = 27;
+
+      // Zaoblený rámeček fotky 1
+      ctx.fillStyle = "#d9d4cb";
+      ctx.fillRect(p1x, p1y, p1w, p1h);
+      // Světlá omítka domu vlevo + sgrafitová hnědo-krémová fasáda vpravo
+      ctx.fillStyle = "#cfd7df";
+      ctx.fillRect(p1x + 1, p1y + 1, 17, p1h - 2);
+      ctx.fillStyle = "#b5aba0";
+      ctx.fillRect(p1x + 4, p1y + 2, 2, 5);
+      ctx.fillRect(p1x + 10, p1y + 2, 2, 5);
+
+      // Sgrafitová psaníčka na fasádě za ní
+      ctx.fillStyle = "#dfd5c7";
+      ctx.fillRect(p1x + 18, p1y + 1, p1w - 19, p1h - 2);
+      ctx.fillStyle = "#7d4f3e";
+      for (let gy = p1y + 2; gy < p1y + p1h - 2; gy += 4) {
+        for (let gx = p1x + 19; gx < p1x + p1w - 2; gx += 5) {
+          ctx.fillRect(gx, gy, 3, 2);
+          ctx.fillStyle = "#9e6b56";
+          ctx.fillRect(gx + 1, gy + 2, 2, 1);
+          ctx.fillStyle = "#7d4f3e";
+        }
+      }
+      // Teple svítící okno v pravém horním rohu fotky 1
+      ctx.fillStyle = "#e6eef5";
+      ctx.fillRect(p1x + 31, p1y + 1, 7, 7);
+      ctx.fillStyle = "#ffbe4f";
+      ctx.fillRect(p1x + 33, p1y + 1, 4, 6);
+      ctx.fillStyle = "#ffe596";
+      ctx.fillRect(p1x + 34, p1y + 2, 2, 4);
+
+      // Luky vlevo na fotce 1 (tmavé kučeravé vlasy, brýle, černá bunda a tričko s bílým logem)
+      const b1x = p1x + 4;
+      const b1y = p1y + 3;
+      ctx.fillStyle = "#2b1b13";
+      ctx.fillRect(b1x + 1, b1y, 9, 5);
+      ctx.fillRect(b1x, b1y + 1, 11, 4);
+      ctx.fillStyle = "#f0c2a2";
+      ctx.fillRect(b1x + 2, b1y + 5, 7, 7);
+      // Brýle
+      ctx.fillStyle = "#181920";
+      ctx.fillRect(b1x + 2, b1y + 6, 3, 2);
+      ctx.fillRect(b1x + 6, b1y + 6, 3, 2);
+      ctx.fillRect(b1x + 5, b1y + 6, 1, 1);
+      ctx.fillStyle = "#d9ecfa";
+      ctx.fillRect(b1x + 3, b1y + 6, 1, 1);
+      ctx.fillRect(b1x + 7, b1y + 6, 1, 1);
+      // Úsměv
+      ctx.fillStyle = "#bf6e6e";
+      ctx.fillRect(b1x + 4, b1y + 10, 3, 1);
+      // Tmavá bunda + černé triko s malým bílým obdélníčkem (logo)
+      ctx.fillStyle = "#1b202b";
+      ctx.fillRect(p1x + 1, b1y + 12, 16, p1h - 16);
+      ctx.fillStyle = "#111318";
+      ctx.fillRect(b1x + 3, b1y + 13, 6, p1h - 17);
+      ctx.fillStyle = "#f2f4f8";
+      ctx.fillRect(b1x + 4, b1y + 17, 4, 2);
+
+      // Adélka vpravo na fotce 1 (dlouhé tmavě hnědé vlasy s pěšinkou, milý úsměv)
+      const g1x = p1x + 21;
+      const g1y = p1y + 5;
+      ctx.fillStyle = "#3b2317";
+      ctx.fillRect(g1x + 1, g1y, 12, 18);
+      ctx.fillRect(g1x, g1y + 3, 14, 16);
+      ctx.fillStyle = "#543322";
+      ctx.fillRect(g1x + 2, g1y + 1, 3, 5);
+      // Obličej
+      ctx.fillStyle = "#f4c8ad";
+      ctx.fillRect(g1x + 3, g1y + 3, 8, 9);
+      ctx.fillStyle = "#3a2012";
+      ctx.fillRect(g1x + 4, g1y + 6, 1, 1);
+      ctx.fillRect(g1x + 8, g1y + 6, 1, 1);
+      ctx.fillStyle = "#c96d75";
+      ctx.fillRect(g1x + 5, g1y + 9, 3, 1);
+      // Bunda dole
+      ctx.fillStyle = "#1e2430";
+      ctx.fillRect(g1x + 1, g1y + 15, 13, p1h - 21);
+
+      /* --- 2. PŘEKRÝVAJÍCÍ PRAVÁ DOLNÍ FOTKA Z 01.JPG (držíme se za ruce před cihlovou zdí s nápisem) --- */
+      const p2x = x + 31;
+      const p2y = y + 27;
+      const p2w = 42;
+      const p2h = 27;
+
+      // Cihlové pozadí + prosklený vchod vpravo
+      ctx.fillStyle = "#9e5a3c";
+      ctx.fillRect(p2x, p2y, p2w, p2h);
+      ctx.fillStyle = "#85472d";
+      for (let by = p2y + 2; by < p2y + p2h; by += 3) {
+        ctx.fillRect(p2x, by, 28, 1);
+      }
+      // Prosklené dveře vpravo vzadu
+      ctx.fillStyle = "#303a45";
+      ctx.fillRect(p2x + 27, p2y, 15, 18);
+      ctx.fillStyle = "#8fb0c7";
+      ctx.fillRect(p2x + 29, p2y + 1, 12, 14);
+      // Svítící bílý šikmý neonový nápis nahoře uprostřed
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(p2x + 19, p2y + 5, 3, 2);
+      ctx.fillRect(p2x + 22, p2y + 4, 3, 2);
+      ctx.fillRect(p2x + 25, p2y + 2, 4, 2);
+      ctx.fillRect(p2x + 29, p2y + 1, 3, 2);
+
+      // Luky vlevo na fotce 2 (brýle, černá bunda a bílé tričko)
+      ctx.fillStyle = "#4a2e1d";
+      ctx.fillRect(p2x + 3, p2y + 1, 11, 5);
+      ctx.fillStyle = "#f2c4a2";
+      ctx.fillRect(p2x + 4, p2y + 5, 9, 8);
+      ctx.fillStyle = "#1b1c24";
+      ctx.fillRect(p2x + 5, p2y + 6, 3, 2);
+      ctx.fillRect(p2x + 9, p2y + 7, 3, 2);
+      ctx.fillStyle = "#c46b6b";
+      ctx.fillRect(p2x + 7, p2y + 10, 3, 1);
+      // Černá bunda + bílé tričko
+      ctx.fillStyle = "#20232e";
+      ctx.fillRect(p2x + 1, p2y + 13, 16, 14);
+      ctx.fillStyle = "#f5f6fa";
+      ctx.fillRect(p2x + 4, p2y + 14, 7, 10);
+
+      // Adélka vpravo na fotce 2 (dlouhé hnědé vlasy, roztomilý škleb/pusinka)
+      ctx.fillStyle = "#4d2f1e";
+      ctx.fillRect(p2x + 28, p2y + 3, 13, 20);
+      ctx.fillStyle = "#6e442b";
+      ctx.fillRect(p2x + 29, p2y + 4, 3, 10);
+      ctx.fillStyle = "#f4c7a9";
+      ctx.fillRect(p2x + 30, p2y + 6, 8, 9);
+      ctx.fillStyle = "#3b2114";
+      ctx.fillRect(p2x + 31, p2y + 9, 2, 1);
+      ctx.fillRect(p2x + 35, p2y + 9, 2, 1);
+      ctx.fillStyle = "#cf6c74";
+      ctx.fillRect(p2x + 33, p2y + 12, 3, 2);
+      ctx.fillStyle = "#1d2029";
+      ctx.fillRect(p2x + 28, p2y + 17, 14, 10);
+
+      // Naše spojené ruce v popředí uprostřed fotky 2!
+      ctx.fillStyle = "#f6cfb2";
+      ctx.fillRect(p2x + 17, p2y + 17, 9, 9);
+      ctx.fillStyle = "#dfa887";
+      ctx.fillRect(p2x + 18, p2y + 16, 2, 3);
+      ctx.fillRect(p2x + 21, p2y + 16, 2, 3);
+      ctx.fillRect(p2x + 24, p2y + 17, 2, 3);
+
+      // Zaoblení rohů obou fotek 1px bílým papírem
+      ctx.fillStyle = "#fcfbf7";
+      ctx.fillRect(p1x, p1y, 1, 1);
+      ctx.fillRect(p1x + p1w - 1, p1y, 1, 1);
+      ctx.fillRect(p1x, p1y + p1h - 1, 1, 1);
+      ctx.fillRect(p2x, p2y, 1, 1);
+      ctx.fillRect(p2x + p2w - 1, p2y, 1, 1);
+      ctx.fillRect(p2x, p2y + p2h - 1, 1, 1);
+      ctx.fillRect(p2x + p2w - 1, p2y + p2h - 1, 1, 1);
+
+      /* --- 3. SPODNÍ KALENDÁŘNÍ ČÁST Z 01.JPG ("Leden", "01" a mřížka 31 dní) --- */
+      const headerY = y + 60;
+      if (headerY + 42 < y + h) {
+        // Nápis "Leden" vlevo a "01" vpravo
+        drawBitmapGlyph(LEDEN_BITMAP, x + 7, headerY, "#221d1a");
+        drawBitmapGlyph(ZERO_ONE_BITMAP, x + w - 14, headerY, "#8c5c42");
+
+        // Tenká tmavá linka pod názvem měsíce
+        const ruleY = headerY + 7;
+        ctx.fillStyle = "#3b302a";
+        ctx.fillRect(x + 6, ruleY, w - 12, 1);
+
+        // Záhlaví dnů PO ÚT ST ČT PÁ SO NE
+        const colLeft = x + 8;
+        const colStep = 9;
+        for (let c = 0; c < 7; c++) {
+          ctx.fillStyle = c >= 5 ? "#a35f43" : "#756c65";
+          ctx.fillRect(colLeft + c * colStep + 2, ruleY + 3, 3, 1);
+        }
+
+        // Jemné linky tabulky a 5 týdnů ledna (1. 1. začíná v pátek = sloupec 4, 31. 1. = neděle)
+        const gridStartY = ruleY + 6;
+        const rowStep = 6;
+        ctx.fillStyle = "#ece6dc";
+        for (let r = 0; r <= 5; r++) {
+          ctx.fillRect(x + 6, gridStartY + r * rowStep, w - 12, 1);
+        }
+        for (let c = 1; c < 7; c++) {
+          ctx.fillRect(colLeft + c * colStep - 1, gridStartY, 1, 5 * rowStep);
+        }
+
+        for (let r = 0; r < 5; r++) {
+          const ry = gridStartY + r * rowStep + 2;
+          for (let c = 0; c < 7; c++) {
+            if (r === 0 && c < 4) continue; // 1. leden je v pátek (sloupec 4)
+            const cx = colLeft + c * colStep + 2;
+            const isAnniversary = r === 4 && c === 6; // 31. leden
+            ctx.fillStyle = isAnniversary
+              ? "#c94e4e"
+              : c >= 5
+                ? "#a86448"
+                : "#3b332e";
+            ctx.fillRect(cx, ry, r >= 1 && c <= 3 ? 3 : 2, 2);
+          }
+        }
+      }
+    };
+
+    // Zjednodušené stránky dalších měsíců viditelné jen zlomek sekundy během animace listování
+    const drawFlippingMonthCard = (
       x: number,
       y: number,
       w: number,
@@ -84,105 +376,137 @@ export default function DeskCalendarHome() {
       stampCol: string,
       shade = 0
     ) => {
-      // Černý pixel obrys
-      ctx.fillStyle = "#22120a";
-      ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+      if (monthNum === "01") {
+        drawJanuaryCard(x, y, w, h, shade);
+        return;
+      }
 
-      // Papír (při otáčení listu lehce ztmavne)
-      ctx.fillStyle = shade > 0.35 ? "#e3cfa9" : shade > 0.15 ? "#efe0c0" : "#fbf2df";
+      ctx.fillStyle = "#1f1109";
+      ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+      ctx.fillStyle =
+        shade > 0.35 ? "#e3dcd0" : shade > 0.15 ? "#efe9de" : "#fcfbf7";
       ctx.fillRect(x, y, w, h);
 
-      // Světlá hrana papíru nahoře a vlevo
-      ctx.fillStyle = "#fffaf0";
-      ctx.fillRect(x, y, w, 1);
-      ctx.fillRect(x, y, 1, h);
+      if (h < 28) return;
+      const ph = Math.max(8, Math.round(h * 0.24));
+      ctx.fillStyle = "#9ab8d4";
+      ctx.fillRect(x + 6, y + 6, 36, ph);
+      ctx.fillStyle = "#e2b494";
+      ctx.fillRect(x + 30, y + 6 + Math.round(ph * 0.65), 38, ph);
 
-      if (h < 22) return;
-
-      const innerY = y + 4;
-      const photoH = Math.max(6, Math.round(h * 0.24));
-
-      // 1. malá fotka (vlevo nahoře) – my dva vedle sebe
-      const p1x = x + 4;
-      const p1y = innerY;
-      const p1w = 24;
-      ctx.fillStyle = "#3a2518";
-      ctx.fillRect(p1x - 1, p1y - 1, p1w + 2, photoH + 2);
-      ctx.fillStyle = "#b9d4e8";
-      ctx.fillRect(p1x, p1y, p1w, photoH);
-      if (photoH >= 12) {
-        // Siluety nás dvou (hnědé vlasy, černé bundy)
-        ctx.fillStyle = "#5c341d";
-        ctx.fillRect(p1x + 5, p1y + 3, 5, 4);
-        ctx.fillStyle = "#f4cba8";
-        ctx.fillRect(p1x + 5, p1y + 6, 5, 4);
-        ctx.fillStyle = "#282834";
-        ctx.fillRect(p1x + 4, p1y + 10, 7, Math.max(2, photoH - 10));
-
-        ctx.fillStyle = "#6e3f24";
-        ctx.fillRect(p1x + 13, p1y + 4, 6, 7);
-        ctx.fillStyle = "#f4cba8";
-        ctx.fillRect(p1x + 14, p1y + 6, 4, 4);
-        ctx.fillStyle = "#282834";
-        ctx.fillRect(p1x + 13, p1y + 10, 6, Math.max(2, photoH - 10));
-      }
-
-      // 2. malá fotka (překrývající vpravo níž) – se srdíčkem
-      const p2x = x + 22;
-      const p2y = innerY + Math.round(photoH * 0.62);
-      const p2w = 30;
-      if (p2y + photoH < y + h - 18) {
-        ctx.fillStyle = "#3a2518";
-        ctx.fillRect(p2x - 1, p2y - 1, p2w + 2, photoH + 2);
-        ctx.fillStyle = "#e6b98a";
-        ctx.fillRect(p2x, p2y, p2w, photoH);
-        // Malé pixel srdíčko uprostřed fotky
-        const hx = p2x + 13;
-        const hy = p2y + Math.max(2, Math.floor(photoH / 2) - 2);
-        ctx.fillStyle = "#d1495b";
-        ctx.fillRect(hx, hy, 2, 2);
-        ctx.fillRect(hx + 3, hy, 2, 2);
-        ctx.fillRect(hx - 1, hy + 1, 7, 2);
-        ctx.fillRect(hx + 1, hy + 3, 3, 1);
-        ctx.fillRect(hx + 2, hy + 4, 1, 1);
-      }
-
-      // Oddělovací linka a hlavička měsíce
-      const gridTop = y + Math.round(h * 0.58);
-      if (gridTop + 14 < y + h) {
-        ctx.fillStyle = "#6b4c35";
-        ctx.fillRect(x + 5, gridTop - 5, 16, 2);
-
-        // Barevný štítek čísla měsíce vpravo
+      const ruleY = y + Math.round(h * 0.62);
+      if (ruleY + 12 < y + h) {
+        ctx.fillStyle = "#2b231e";
+        ctx.fillRect(x + 7, ruleY - 5, 18, 3);
         ctx.fillStyle = stampCol;
-        ctx.fillRect(x + w - 12, gridTop - 6, 7, 4);
-        if (monthNum === "01") {
-          ctx.fillStyle = "#fff9ef";
-          ctx.fillRect(x + w - 8, gridTop - 5, 1, 2);
-        }
-
-        ctx.fillStyle = "#cbb592";
-        ctx.fillRect(x + 4, gridTop - 1, w - 8, 1);
-
-        // Miniaturní mřížka dní v kalendáři (7 sloupců × 5 řádků)
-        for (let r = 0; r < 5; r++) {
-          const ry = gridTop + 2 + r * 4;
-          if (ry + 2 > y + h - 3) break;
-          for (let c = 0; c < 7; c++) {
-            if (r === 0 && c < 3) continue;
-            if (r === 4 && c > 4) continue;
-            const cx = x + 6 + c * 7;
-            // Zvýrazněný 31. leden (výročí) červeným bodem
-            const isSpecial = monthNum === "01" && r === 4 && c === 4;
-            ctx.fillStyle = isSpecial
-              ? "#d1495b"
-              : c >= 5
-                ? "#c46d5e"
-                : "#7c6248";
-            ctx.fillRect(cx, ry, 2, isSpecial ? 2 : 1);
-          }
-        }
+        ctx.fillRect(x + w - 13, ruleY - 5, 6, 3);
+        ctx.fillStyle = "#3b302a";
+        ctx.fillRect(x + 6, ruleY, w - 12, 1);
       }
+    };
+
+    // Pixel-art červená růže v minimalistické skleněné vázičce (vlevo na stole)
+    const drawRedRoseProp = (rx: number, deskY: number) => {
+      // Stín na stole
+      ctx.fillStyle = "rgba(18, 8, 3, 0.38)";
+      ctx.fillRect(rx - 1, deskY + 1, 11, 2);
+
+      // Úzká čirá vázička s vodou
+      const vy = deskY - 12;
+      ctx.fillStyle = "#1f1109";
+      ctx.fillRect(rx + 1, vy, 7, 13);
+      ctx.fillStyle = "#cce3f0";
+      ctx.fillRect(rx + 2, vy + 1, 5, 11);
+      ctx.fillStyle = "#93bed6";
+      ctx.fillRect(rx + 2, vy + 5, 5, 7);
+      // Stonek uvnitř i nad vázičkou
+      ctx.fillStyle = "#2e6330";
+      ctx.fillRect(rx + 4, vy + 2, 1, 10);
+      ctx.fillStyle = "#3b7d3c";
+      ctx.fillRect(rx + 4, vy - 12, 2, 12);
+      // Odlesk skla vázičky
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(rx + 2, vy + 2, 1, 9);
+
+      // Zelené lístky růže
+      ctx.fillStyle = "#254d26";
+      ctx.fillRect(rx + 1, vy - 6, 3, 3);
+      ctx.fillRect(rx + 6, vy - 8, 3, 3);
+      ctx.fillStyle = "#529e52";
+      ctx.fillRect(rx + 1, vy - 6, 3, 2);
+      ctx.fillRect(rx + 6, vy - 8, 3, 2);
+
+      // Květ sytě rudé pixel-art růže
+      const bx = rx + 1;
+      const by = vy - 19;
+      ctx.fillStyle = "#1f1109";
+      ctx.fillRect(bx, by + 1, 8, 6);
+      ctx.fillRect(bx + 1, by, 6, 8);
+      // Kalich
+      ctx.fillStyle = "#3b7d3c";
+      ctx.fillRect(bx + 2, by + 7, 4, 1);
+      // Okvětní lístky růže (vrstvená rudá)
+      ctx.fillStyle = "#871423";
+      ctx.fillRect(bx + 1, by + 1, 6, 6);
+      ctx.fillStyle = "#c9243b";
+      ctx.fillRect(bx + 1, by + 1, 6, 4);
+      ctx.fillRect(bx + 2, by + 5, 4, 1);
+      ctx.fillStyle = "#f24e64";
+      ctx.fillRect(bx + 2, by + 1, 2, 2);
+      ctx.fillRect(bx + 5, by + 2, 1, 2);
+      ctx.fillStyle = "#ff8fa0";
+      ctx.fillRect(bx + 2, by + 1, 1, 1);
+    };
+
+    // Pixel-art ledová káva (Eiskaffee) ve vysoké sklenici s ledem a brčkem (vpravo na stole)
+    const drawEiskaffeeProp = (ex: number, deskY: number) => {
+      const gh = 21;
+      const gw = 11;
+      const gy = deskY - gh + 1;
+
+      // Stín pod sklenicí
+      ctx.fillStyle = "rgba(18, 8, 3, 0.38)";
+      ctx.fillRect(ex, deskY + 1, gw + 2, 2);
+
+      // Brčko vykukující ze sklenice šikmo doprava
+      ctx.fillStyle = "#1f1109";
+      ctx.fillRect(ex + 6, gy - 6, 3, 7);
+      ctx.fillRect(ex + 8, gy - 7, 3, 2);
+      ctx.fillStyle = "#d94b4b";
+      ctx.fillRect(ex + 7, gy - 5, 1, 6);
+      ctx.fillRect(ex + 8, gy - 6, 2, 1);
+
+      // Tmavý obrys vysoké sklenice
+      ctx.fillStyle = "#1f1109";
+      ctx.fillRect(ex, gy, gw, gh);
+
+      // Spodní mléčná vrstva
+      ctx.fillStyle = "#f5ead6";
+      ctx.fillRect(ex + 1, gy + 13, gw - 2, 6);
+      // Střední karamelově promíchaná káva s mlékem
+      ctx.fillStyle = "#b87e4f";
+      ctx.fillRect(ex + 1, gy + 8, gw - 2, 5);
+      ctx.fillStyle = "#8a532b";
+      ctx.fillRect(ex + 2, gy + 7, gw - 4, 3);
+      // Horní tmavé espresso + studená pěna
+      ctx.fillStyle = "#4a2713";
+      ctx.fillRect(ex + 1, gy + 3, gw - 2, 5);
+      ctx.fillStyle = "#fbf2e3";
+      ctx.fillRect(ex + 1, gy + 1, gw - 2, 2);
+
+      // Kostky ledu plovoucí uvnitř sklenice
+      ctx.fillStyle = "#fffdf9";
+      ctx.fillRect(ex + 3, gy + 4, 3, 3);
+      ctx.fillRect(ex + 6, gy + 9, 3, 3);
+      ctx.fillStyle = "#cfe8f7";
+      ctx.fillRect(ex + 5, gy + 6, 1, 1);
+      ctx.fillRect(ex + 8, gy + 11, 1, 1);
+
+      // Tlusté skleněné dno a lesk vysoké sklenice
+      ctx.fillStyle = "#d8ebf5";
+      ctx.fillRect(ex + 1, gy + gh - 2, gw - 2, 1);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(ex + 2, gy + 2, 1, gh - 5);
     };
 
     let t = 0;
@@ -207,154 +531,88 @@ export default function DeskCalendarHome() {
 
       ctx.imageSmoothingEnabled = false;
 
-      const deskY = Math.round(CH * 0.72);
-      const blockY = deskY - 6;
-      const cardW = 58;
-      const cardH = 82;
+      const deskY = Math.round(CH * 0.75);
+      // Realistický menší a užší dřevěný stojánek než samotné fotokartičky!
+      const cardW = 78;
+      const cardH = 110;
       const cardX = Math.round(CW / 2 - cardW / 2);
-      const cardY = blockY - cardH + 6;
 
-      // Kamera: při otevření se plynule přiblíží přímo na kartičky v bločku
-      const zoom = 1 + easeInOut(openP) * 1.75;
+      const bw = 46; // výrazně užší než kartička (78px)
+      const bh = 10; // nízký minimalistický dřevěný bloček
+      const bx = Math.round(CW / 2 - bw / 2);
+      const blockY = deskY - bh + 2;
+      const cardY = blockY - cardH + 3;
+
+      const zoom = 1 + easeInOut(openP) * 1.68;
       const focusX = CW / 2;
       const focusY = cardY + cardH * 0.48;
 
       ctx.save();
       ctx.translate(CW / 2, CH / 2);
       ctx.scale(zoom, zoom);
-      ctx.translate(-focusX - (CW / 2 - focusX) * (1 / zoom), -focusY - (CH / 2 - focusY) * (1 / zoom));
+      ctx.translate(
+        -focusX - (CW / 2 - focusX) * (1 / zoom),
+        -focusY - (CH / 2 - focusY) * (1 / zoom)
+      );
 
-      /* 1. Útulná stěna pokoje v pozadí */
-      ctx.fillStyle = "#362116";
+      /* 1. Čistá minimalistická teplá stěna v pozadí */
+      ctx.fillStyle = "#301d13";
       ctx.fillRect(0, 0, CW, deskY);
-      // Jemné dřevěné obložení stěny
-      for (let x = 8; x < CW; x += 20) {
-        ctx.fillStyle = "#2e1b11";
-        ctx.fillRect(x, 0, 1, deskY);
-        ctx.fillStyle = "#3f271b";
-        ctx.fillRect(x + 1, 0, 1, deskY);
-      }
+      ctx.fillStyle = "#372217";
+      ctx.fillRect(0, 0, CW, Math.round(deskY * 0.55));
 
-      // Okraj slunečného okna vlevo nahoře (zdroj paprsků)
-      ctx.fillStyle = "#5c3a23";
-      ctx.fillRect(0, 18, 12, 74);
-      ctx.fillStyle = "#22120a";
-      ctx.fillRect(12, 18, 1, 74);
-      ctx.fillRect(0, 92, 14, 2);
-      ctx.fillStyle = "#fff2c6";
-      ctx.fillRect(0, 22, 8, 30);
-      ctx.fillRect(0, 56, 8, 32);
-      ctx.fillStyle = "#7a4e30";
-      ctx.fillRect(8, 20, 3, 70);
-
-      /* 2. Dřevěný stůl */
-      ctx.fillStyle = "#211109";
+      /* 2. Minimalistická deska dřevěného stolu */
+      ctx.fillStyle = "#1d0f08";
       ctx.fillRect(0, deskY - 1, CW, 1);
       ctx.fillStyle = "#8a5a36";
       ctx.fillRect(0, deskY, CW, 3);
-      ctx.fillStyle = "#5e3b23";
+      ctx.fillStyle = "#5c3a22";
       ctx.fillRect(0, deskY + 3, CW, CH - deskY);
 
-      // Kresba dřeva na stole
-      ctx.fillStyle = "#4e301c";
-      for (let y = deskY + 9; y < CH; y += 11) {
+      ctx.fillStyle = "#4d2f1b";
+      for (let y = deskY + 11; y < CH; y += 13) {
         ctx.fillRect(0, y, CW, 1);
       }
-      ctx.fillStyle = "#6e462b";
-      ctx.fillRect(12, deskY + 14, 42, 1);
-      ctx.fillRect(96, deskY + 22, 50, 1);
-      ctx.fillRect(26, deskY + 34, 68, 1);
 
-      // Sluncem osvětlené místo na desce stolu pod kalendářem
-      ctx.fillStyle = "rgba(255, 214, 138, 0.14)";
-      ctx.fillRect(28, deskY + 3, 104, 24);
-      ctx.fillStyle = "rgba(255, 226, 164, 0.12)";
-      ctx.fillRect(40, deskY + 6, 80, 16);
+      // Teplé světlo na stole přímo pod kalendářem
+      ctx.fillStyle = "rgba(255, 218, 148, 0.11)";
+      ctx.fillRect(36, deskY + 3, 108, 20);
 
-      /* Drobné útulné detaily na stole (rostlinka vlevo, hrneček se srdíčkem vpravo) */
-      // Květináček vlevo
-      const px = 14;
-      const py = deskY - 9;
-      ctx.fillStyle = "rgba(20,10,5,0.38)";
-      ctx.fillRect(px, py + 11, 13, 2);
-      ctx.fillStyle = "#22120a";
-      ctx.fillRect(px, py, 11, 11);
-      ctx.fillStyle = "#b55c38";
-      ctx.fillRect(px + 1, py + 1, 9, 3);
-      ctx.fillStyle = "#9c4b2b";
-      ctx.fillRect(px + 2, py + 4, 7, 6);
-      // Lístky
-      ctx.fillStyle = "#4d8a52";
-      ctx.fillRect(px + 4, py - 6, 3, 6);
-      ctx.fillRect(px + 1, py - 4, 3, 3);
-      ctx.fillRect(px + 7, py - 5, 3, 3);
-      ctx.fillStyle = "#74b572";
-      ctx.fillRect(px + 5, py - 6, 1, 4);
-      ctx.fillRect(px + 2, py - 4, 1, 2);
+      /* 3. Minimalistické doplňky: rudá růže vlevo & Eiskaffee vpravo */
+      drawRedRoseProp(19, deskY);
+      drawEiskaffeeProp(149, deskY);
 
-      // Hrneček s teplým čajem vpravo
-      const mx = 132;
-      const my = deskY - 8;
-      ctx.fillStyle = "rgba(20,10,5,0.38)";
-      ctx.fillRect(mx, my + 10, 13, 2);
-      ctx.fillStyle = "#22120a";
-      ctx.fillRect(mx, my, 10, 10);
-      ctx.fillRect(mx + 10, my + 2, 3, 6);
-      ctx.fillStyle = "#f2e5ce";
-      ctx.fillRect(mx + 1, my + 1, 8, 8);
-      ctx.fillRect(mx + 10, my + 3, 2, 4);
-      ctx.fillStyle = "#5e3b23";
-      ctx.fillRect(mx + 10, my + 4, 1, 2);
-      // Malé červené srdíčko na hrnečku
-      ctx.fillStyle = "#c94e4e";
-      ctx.fillRect(mx + 3, my + 4, 1, 1);
-      ctx.fillRect(mx + 5, my + 4, 1, 1);
-      ctx.fillRect(mx + 3, my + 5, 3, 1);
-      ctx.fillRect(mx + 4, my + 6, 1, 1);
-      // Jemná pára nad hrnečkem
-      const steamShift = Math.round(Math.sin(t * 2.2));
-      ctx.fillStyle = "rgba(255, 244, 224, 0.32)";
-      ctx.fillRect(mx + 4 + steamShift, my - 4, 1, 2);
-      ctx.fillRect(mx + 6 - steamShift, my - 7, 1, 2);
+      /* 4. Kompaktní realistický dřevěný stojánek + štos 12 kartiček */
+      // Stín pod kartičkou a malým dřevěným stojánkem
+      ctx.fillStyle = "rgba(16, 7, 3, 0.45)";
+      ctx.fillRect(bx - 4, blockY + bh, bw + 10, 3);
 
-      /* 3. Zadní hrana dřevěného bločku + štos všech 12 měsíčních kartiček */
-      const bx = 38;
-      const bw = 84;
-      const bh = 24;
-
-      // Stín pod dřevěným bločkem
-      ctx.fillStyle = "rgba(18, 8, 3, 0.48)";
-      ctx.fillRect(bx + 3, blockY + bh - 1, bw + 2, 4);
-
-      // Zadní hrana drážky dřevěného bločku
-      ctx.fillStyle = "#22120a";
-      ctx.fillRect(bx + 2, blockY - 3, bw - 4, 5);
+      // Zadní hrana malého dřevěného stojánku
+      ctx.fillStyle = "#1f1109";
+      ctx.fillRect(bx + 1, blockY - 2, bw - 2, 3);
       ctx.fillStyle = "#6e4427";
-      ctx.fillRect(bx + 3, blockY - 2, bw - 6, 3);
+      ctx.fillRect(bx + 2, blockY - 1, bw - 4, 2);
 
-      // Štos kartiček všech 12 měsíců zasunutých za sebou v bločku
-      const stackColors = ["#b8a07e", "#c5ae8c", "#d2bc9b", "#dfcaa9", "#ecdbb9"];
-      for (let i = stackColors.length - 1; i >= 0; i--) {
-        const off = (i + 1) * 2;
-        const sx = cardX + Math.ceil(off * 0.5);
-        const sy = cardY - off;
-        ctx.fillStyle = "#22120a";
+      // Úhledný štos zbylých 11 bílých kartiček za lednem
+      const stackShades = ["#cfc6b8", "#ddd5c7", "#ebe4d8"];
+      for (let i = stackShades.length - 1; i >= 0; i--) {
+        const off = i + 1;
+        const sx = cardX + off;
+        const sy = cardY - off * 2;
+        ctx.fillStyle = "#1f1109";
         ctx.fillRect(sx - 1, sy - 1, cardW + 2, cardH + 2);
-        ctx.fillStyle = stackColors[i];
+        ctx.fillStyle = stackShades[i];
         ctx.fillRect(sx, sy, cardW, cardH);
-        // Barevné růžky jednotlivých měsíců vykukující ze štosu
-        ctx.fillStyle = months[(i * 2 + 2) % months.length].stamp;
-        ctx.fillRect(sx + cardW - 9, sy + 2, 6, 2);
       }
 
-      // Aktuální kartička viditelná vepředu (při animaci se postupně odkrývají další měsíce)
+      // Hlavní přední kartička (Leden = věrný pixel-art 01.jpg)
       const flipCount = 4;
       const activeFlipIdx =
         openP > 0 ? Math.min(flipCount - 1, Math.floor(openP * flipCount)) : -1;
       const revealedMonth =
         months[Math.min(months.length - 1, activeFlipIdx + 1)];
 
-      drawCalendarSheet(
+      drawFlippingMonthCard(
         cardX,
         cardY,
         cardW,
@@ -364,18 +622,17 @@ export default function DeskCalendarHome() {
         0
       );
 
-      // Animace otáčení listů kalendáře dopředu (při kliknutí)
+      // Plynulé sklopení listů při kliknutí na kalendář
       if (openP > 0 && activeFlipIdx >= 0) {
         const localP = clamp01(openP * flipCount - activeFlipIdx);
         const flippingMonth = months[activeFlipIdx];
         const pivotY = blockY + 2;
 
         if (localP < 0.55) {
-          // První fáze: list se sklápí dopředu ze stojánku
           const k = localP / 0.55;
-          const curH = Math.max(8, Math.round(cardH * Math.cos(k * 1.38)));
+          const curH = Math.max(10, Math.round(cardH * Math.cos(k * 1.38)));
           const widen = Math.round(k * 4);
-          drawCalendarSheet(
+          drawFlippingMonthCard(
             cardX - widen,
             pivotY - curH,
             cardW + widen * 2,
@@ -385,100 +642,73 @@ export default function DeskCalendarHome() {
             k * 0.45
           );
         } else {
-          // Druhá fáze: otočený list přepadne přes přední hranu bločku dolů
           const k = (localP - 0.55) / 0.45;
-          const dropH = Math.round(14 + k * 42);
+          const dropH = Math.round(14 + k * 44);
           const widen = 4 + Math.round(k * 4);
           ctx.globalAlpha = 1 - k * 0.75;
-          ctx.fillStyle = "#22120a";
-          ctx.fillRect(cardX - widen - 1, pivotY - 1, cardW + widen * 2 + 2, dropH + 2);
-          ctx.fillStyle = "#e5d1ac";
+          ctx.fillStyle = "#1f1109";
+          ctx.fillRect(
+            cardX - widen - 1,
+            pivotY - 1,
+            cardW + widen * 2 + 2,
+            dropH + 2
+          );
+          ctx.fillStyle = "#ece3d2";
           ctx.fillRect(cardX - widen, pivotY, cardW + widen * 2, dropH);
-          ctx.fillStyle = "#d5be96";
-          ctx.fillRect(cardX - widen + 3, pivotY + 4, cardW + widen * 2 - 6, 2);
           ctx.globalAlpha = 1;
         }
       }
 
-      /* 4. Přední část masivního dřevěného bločku (zakrývá spodní okraj zasunutých kartiček) */
-      // Tmavá drážka, ve které kartičky stojí
-      ctx.fillStyle = "#1c0e06";
-      ctx.fillRect(bx + 5, blockY, bw - 10, 3);
+      /* Přední hrana malého dřevěného stojánku (výrazně menší než samotná kartička!) */
+      ctx.fillStyle = "#1b0d06";
+      ctx.fillRect(bx + 2, blockY, bw - 4, 2);
 
-      // Černý pixel obrys přední stěny bločku
-      ctx.fillStyle = "#22120a";
-      ctx.fillRect(bx, blockY + 2, bw, bh - 2);
+      ctx.fillStyle = "#1f1109";
+      ctx.fillRect(bx, blockY + 1, bw, bh - 1);
 
-      // Sluncem nasvícená horní zkosená hrana dřeva
-      ctx.fillStyle = "#c88d55";
-      ctx.fillRect(bx + 1, blockY + 3, bw - 2, 3);
-      ctx.fillStyle = "#dfab73";
-      ctx.fillRect(bx + 2, blockY + 3, Math.round((bw - 4) * 0.65), 1);
+      // Světlá dubová horní hrana stojánku
+      ctx.fillStyle = "#d49a62";
+      ctx.fillRect(bx + 1, blockY + 2, bw - 2, 2);
+      // Čelo stojánku s jemnou kresbou dřeva
+      ctx.fillStyle = "#96613a";
+      ctx.fillRect(bx + 1, blockY + 4, bw - 2, bh - 5);
+      ctx.fillStyle = "#7a4c2a";
+      ctx.fillRect(bx + 4, blockY + 6, 11, 1);
+      ctx.fillRect(bx + bw - 16, blockY + 7, 12, 1);
 
-      // Čelní stěna dřevěného bločku s kresbou dubového dřeva
-      ctx.fillStyle = "#8f5b34";
-      ctx.fillRect(bx + 1, blockY + 6, bw - 2, bh - 8);
-      ctx.fillStyle = "#774927";
-      ctx.fillRect(bx + 1, blockY + bh - 4, bw - 2, 2);
-      // Léta dřeva
-      ctx.fillStyle = "#7a4b29";
-      ctx.fillRect(bx + 5, blockY + 10, 20, 1);
-      ctx.fillRect(bx + 58, blockY + 9, 21, 1);
-      ctx.fillRect(bx + 8, blockY + 16, 26, 1);
-      ctx.fillRect(bx + 52, blockY + 15, 24, 1);
-      ctx.fillStyle = "#a56d42";
-      ctx.fillRect(bx + 6, blockY + 8, 16, 1);
-      ctx.fillRect(bx + 56, blockY + 13, 18, 1);
+      // Drobné vygravírované srdíčko uprostřed malého dřevěného stojánku
+      const midX = Math.round(CW / 2);
+      ctx.fillStyle = "#e07263";
+      ctx.fillRect(midX - 1, blockY + 5, 1, 1);
+      ctx.fillRect(midX + 1, blockY + 5, 1, 1);
+      ctx.fillRect(midX - 1, blockY + 6, 3, 1);
+      ctx.fillRect(midX, blockY + 7, 1, 1);
 
-      // Malý vyřezávaný štítek s pixel srdíčkem uprostřed dřevěného bločku
-      const pxMid = Math.round(CW / 2);
-      ctx.fillStyle = "#4d2d18";
-      ctx.fillRect(pxMid - 9, blockY + 9, 18, 9);
-      ctx.fillStyle = "#6b4125";
-      ctx.fillRect(pxMid - 8, blockY + 10, 16, 7);
-      // Srdíčko vygravírované do dřeva
-      ctx.fillStyle = "#e07a68";
-      ctx.fillRect(pxMid - 2, blockY + 11, 2, 2);
-      ctx.fillRect(pxMid + 1, blockY + 11, 2, 2);
-      ctx.fillRect(pxMid - 2, blockY + 12, 5, 2);
-      ctx.fillRect(pxMid - 1, blockY + 14, 3, 1);
-      ctx.fillRect(pxMid, blockY + 15, 1, 1);
+      /* 5. Jemný sluneční paprsek shora zleva */
+      const pulse = 0.9 + 0.1 * Math.sin(t * 1.2);
+      ctx.fillStyle = `rgba(255, 228, 160, ${(0.065 * pulse).toFixed(3)})`;
+      for (let y = 0; y < CH; y += 2) {
+        const p = y / CH;
+        const lx = Math.round(12 + 34 * p);
+        const rx = Math.round(62 + 86 * p);
+        ctx.fillRect(lx, y, rx - lx, 2);
+      }
 
-      /* 5. Teplé sluneční paprsky dopadající šikmo shora zleva na kalendář */
-      const pulse = 0.88 + 0.12 * Math.sin(t * 1.3);
-      const drawBeam = (xTop: number, wTop: number, xBot: number, wBot: number, alpha: number) => {
-        ctx.fillStyle = `rgba(255, 226, 152, ${(alpha * pulse).toFixed(3)})`;
-        // Kreslíme po 2px pixelových pásech, aby i paprsky měly jemný pixel-art charakter
-        for (let y = 0; y < CH; y += 2) {
-          const p = y / CH;
-          const lx = Math.round(xTop + (xBot - xTop) * p);
-          const rx = Math.round(xTop + wTop + (xBot + wBot - (xTop + wTop)) * p);
-          ctx.fillRect(lx, y, Math.max(2, rx - lx), 2);
-        }
-      };
-
-      drawBeam(-8, 34, 34, 86, 0.085);
-      drawBeam(2, 18, 52, 48, 0.085);
-      drawBeam(18, 14, 88, 34, 0.055);
-
-      // Zlatavá zrnka prachu tančící ve slunečním světle
       for (const m of motes) {
         m.x += m.vx * dt;
         m.y += m.vy * dt;
         if (m.x > CW - 6 || m.y < 14) {
-          m.x = 4 + ((m.x * 13) % 70);
-          m.y = 140 + ((m.y * 17) % 80);
+          m.x = 10 + ((m.x * 13) % 70);
+          m.y = 160 + ((m.y * 17) % 80);
         }
-        const inSun = m.y > m.x * 0.7 - 15 && m.y < m.x * 1.85 + 65;
-        if (!inSun) continue;
-        const twinkle = 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(t * 2.4 + m.phase));
-        ctx.fillStyle = `rgba(255, 240, 188, ${twinkle.toFixed(2)})`;
+        const twinkle =
+          0.3 + 0.5 * (0.5 + 0.5 * Math.sin(t * 2.2 + m.phase));
+        ctx.fillStyle = `rgba(255, 240, 192, ${twinkle.toFixed(2)})`;
         ctx.fillRect(Math.round(m.x), Math.round(m.y), m.size, m.size);
       }
 
       ctx.restore();
 
-      // Teplé prolnutí do otevřeného menu měsíců na konci otočení listů
       if (openP > 0.72) {
         const fade = clamp01((openP - 0.72) / 0.28);
         ctx.fillStyle = `rgba(43, 27, 18, ${fade.toFixed(3)})`;
@@ -497,12 +727,14 @@ export default function DeskCalendarHome() {
 
   const handleOpenCalendar = () => {
     if (stage !== "cover") return;
+    playSfx("flip");
     openTRef.current = 0;
     stageRef.current = "opening";
     setStage("opening");
   };
 
   const handleCloseToCover = () => {
+    playSfx("tap");
     if (window.location.search.includes("open=1")) {
       window.history.replaceState(null, "", "/");
     }
@@ -511,18 +743,78 @@ export default function DeskCalendarHome() {
     setStage("cover");
   };
 
-  /* ---------- OTEVŘENÉ PIXEL-ART MENU S MĚSÍCEMA ---------- */
+  const scrollToAchievements = () => {
+    playSfx("tap");
+    const el = document.getElementById("achievementy");
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
+  const pickRandomMemory = () => {
+    playSfx("event");
+    const pool: MemorySpotlight[] = [];
+
+    // Vlastní události + odemčené achievementy + lednové/aktuální vzpomínky
+    const nowMonthIdx = new Date().getMonth();
+    allEvents.forEach((ev) => {
+      const m = months[ev.monthIndex];
+      if (!m) return;
+      if (ev.isCustom || ev.monthIndex <= nowMonthIdx || unlocked.includes(m.slug)) {
+        pool.push({
+          emoji: ev.emoji,
+          label: ev.title,
+          subtitle: `${ev.day}. ${ev.monthIndex + 1}. • ${m.name}`,
+          monthSlug: m.slug,
+          monthName: m.name,
+        });
+      }
+    });
+
+    ACHIEVEMENTS.forEach((ach) => {
+      if (unlocked.includes(ach.monthSlug)) {
+        pool.push({
+          emoji: "🏆",
+          label: ach.title,
+          subtitle: `Splněná hra • ${ach.monthName}`,
+          monthSlug: ach.monthSlug,
+          monthName: ach.monthName,
+        });
+      }
+    });
+
+    if (pool.length === 0) {
+      const jan = months[0];
+      setSpotlight({
+        emoji: "❤️",
+        label: "Začátek našeho kalendáře A + L",
+        subtitle: "Leden • Tady to u nás začalo ♥",
+        monthSlug: jan.slug,
+        monthName: jan.name,
+      });
+      return;
+    }
+
+    const picked = pool[Math.floor(Math.random() * pool.length)];
+    setSpotlight(picked);
+  };
+
+  /* ---------- OTEVŘENÉ PIXEL-ART MENU S MĚSÍCEMA (S PLYNULÝM MOBILNÍM SCROLLOVÁNÍM) ---------- */
   if (stage === "menu") {
     return (
-      <main className="wood-desk-bg min-h-[100dvh] px-3.5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto max-w-md sm:max-w-2xl">
+      <main
+        ref={menuScrollRef}
+        style={{ touchAction: "pan-y", WebkitOverflowScrolling: "touch" }}
+        className="wood-desk-bg fixed inset-0 h-[100dvh] w-full overflow-y-auto overflow-x-hidden overscroll-y-contain px-3.5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(3.5rem,calc(env(safe-area-inset-bottom)+1.5rem))]"
+      >
+        <div className="mx-auto max-w-md pb-6 sm:max-w-2xl">
           {/* Dřevěná hlavička menu */}
-          <header className="pixel-wood mb-5 flex items-center justify-between px-3.5 py-2.5">
+          <header className="pixel-wood mb-3.5 flex items-center justify-between gap-2 px-3 py-2.5">
             <button
               type="button"
               onClick={handleCloseToCover}
               aria-label="Zpět na pohled na kalendář"
-              className="pixel-btn-minimal font-pixel-title px-2.5 py-1.5 text-[10px] uppercase tracking-wider"
+              className="pixel-btn-minimal font-pixel-title touch-manipulation px-2.5 py-1.5 text-[10px] uppercase tracking-wider"
             >
               ← Stojánek
             </button>
@@ -536,54 +828,151 @@ export default function DeskCalendarHome() {
               </p>
             </div>
 
-            <span
-              aria-hidden="true"
-              className="flex h-7 w-14 items-center justify-end pr-1 text-sm text-[#e57a6b]"
-            >
-              ♥
-            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !soundMuted;
+                  setSoundMuted(next);
+                  if (!next) playSfx("tap");
+                }}
+                aria-label={soundMuted ? "Zapnout zvuky" : "Vypnout zvuky"}
+                title={soundMuted ? "Zapnout retro zvuky" : "Vypnout retro zvuky"}
+                className="pixel-btn-minimal font-pixel-title touch-manipulation inline-flex h-7 w-7 items-center justify-center text-xs"
+              >
+                {soundMuted ? "🔇" : "🔊"}
+              </button>
+
+              <button
+                type="button"
+                onClick={scrollToAchievements}
+                aria-label="Přejít dolů na achievementy"
+                title="Achievementy"
+                className="pixel-btn-minimal font-pixel-title touch-manipulation inline-flex h-7 items-center gap-1 px-2 text-[10px] font-bold text-[#ffd86b]"
+              >
+                <span>★</span>
+                <span>{unlocked.length}</span>
+              </button>
+            </div>
           </header>
+
+          {/* Rychlá lišta: Aktuální měsíc + Náhodná vzpomínka */}
+          <div className="mb-4 flex gap-2">
+            <Link
+              href={`/${currentCalendarMonth.slug}/`}
+              onClick={() => playSfx("tap")}
+              className="pixel-btn-minimal font-pixel-title touch-manipulation flex flex-1 items-center justify-center gap-1.5 px-2.5 py-2 text-[10px] font-bold uppercase tracking-wider"
+            >
+              <span>📅</span>
+              <span>Náš dnešní měsíc ({currentCalendarMonth.name})</span>
+            </Link>
+            <button
+              type="button"
+              onClick={pickRandomMemory}
+              className="pixel-btn-minimal font-pixel-title touch-manipulation flex items-center justify-center gap-1.5 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-[#f5d7a1]"
+            >
+              <span>🎲</span>
+              <span>Vzpomínka ♥</span>
+            </button>
+          </div>
+
+          {/* Kartička náhodné vzpomínky */}
+          {spotlight && (
+            <div className="animate-sheet-up pixel-paper mb-4 flex items-center gap-3 p-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center border-2 border-[#24130b] bg-[#fffaf0] text-xl">
+                {spotlight.emoji}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="font-pixel-title text-[9px] font-bold uppercase tracking-widest text-[#8e3333]">
+                  {spotlight.subtitle}
+                </p>
+                <p className="truncate text-sm font-bold text-[#2b190e]">
+                  {spotlight.label}
+                </p>
+              </div>
+              <Link
+                href={`/${spotlight.monthSlug}/`}
+                className="pixel-btn-play font-pixel-title shrink-0 px-2.5 py-1.5 text-[10px] font-bold uppercase"
+              >
+                Otevřít
+              </Link>
+              <button
+                type="button"
+                onClick={() => setSpotlight(null)}
+                aria-label="Zavřít vzpomínku"
+                className="font-pixel-title px-1 text-xs font-bold text-[#7d5e42]"
+              >
+                ✕
+              </button>
+            </div>
+          )}
 
           {/* 12 měsíčních kartiček rozložených na dřevěném stole */}
           <section className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {months.map((month, idx) => (
-              <Link
-                key={month.slug}
-                href={`/${month.slug}/`}
-                style={{ animationDelay: `${idx * 28}ms` }}
-                className="animate-card-deal pixel-paper group relative flex flex-col justify-between p-3.5 transition-transform active:translate-x-[2px] active:translate-y-[2px]"
-              >
-                <div className="flex items-start justify-between">
-                  <span
-                    style={{ backgroundColor: month.stamp }}
-                    className="font-pixel-title inline-block border-2 border-[#24130b] px-2 py-0.5 text-[11px] font-bold text-[#fff9ef] shadow-[2px_2px_0_#24130b]"
-                  >
-                    {month.number}
-                  </span>
+            {months.map((month, idx) => {
+              const hasAchievement = unlocked.includes(month.slug);
+              const monthEventCount = allEvents.filter(
+                (e) => e.monthIndex === month.monthIndex
+              ).length;
 
-                  {/* Drobný pixel-art motiv mřížky kalendáře v rohu kartičky */}
-                  <div
-                    aria-hidden="true"
-                    className="grid grid-cols-4 gap-[2px] pt-1 opacity-45"
-                  >
-                    {Array.from({ length: 8 }).map((_, dotIdx) => (
-                      <span
-                        key={dotIdx}
-                        className={`h-[3px] w-[3px] ${
-                          dotIdx === 7 ? "bg-[#c94e4e]" : "bg-[#6e4c34]"
-                        }`}
-                      />
-                    ))}
+              return (
+                <Link
+                  key={month.slug}
+                  href={`/${month.slug}/`}
+                  onClick={() => playSfx("tap")}
+                  style={{ animationDelay: `${idx * 24}ms` }}
+                  className="animate-card-deal pixel-paper touch-manipulation group relative flex flex-col justify-between p-3.5 transition-transform active:translate-x-[2px] active:translate-y-[2px]"
+                >
+                  <div className="flex items-start justify-between">
+                    <span
+                      style={{ backgroundColor: month.stamp }}
+                      className="font-pixel-title inline-block border-2 border-[#24130b] px-2 py-0.5 text-[11px] font-bold text-[#fff9ef] shadow-[2px_2px_0_#24130b]"
+                    >
+                      {month.number}
+                    </span>
+
+                    <div className="flex items-center gap-1.5">
+                      {monthEventCount > 0 && (
+                        <span
+                          title={`${monthEventCount} událostí`}
+                          className="font-pixel-title border border-[#a88f6a] bg-[#efe0c0] px-1.5 py-0.5 text-[9px] font-bold text-[#5c3e28]"
+                        >
+                          ♥ {monthEventCount}
+                        </span>
+                      )}
+                      {hasAchievement ? (
+                        <span
+                          title="Hra dohrána!"
+                          className="font-pixel-title border border-[#24130b] bg-[#f5c23b] px-1.5 py-0.5 text-[9px] font-bold text-[#24130b]"
+                        >
+                          ★
+                        </span>
+                      ) : (
+                        <div
+                          aria-hidden="true"
+                          className="grid grid-cols-4 gap-[2px] pt-1 opacity-45"
+                        >
+                          {Array.from({ length: 8 }).map((_, dotIdx) => (
+                            <span
+                              key={dotIdx}
+                              className={`h-[3px] w-[3px] ${
+                                dotIdx === 7 ? "bg-[#c94e4e]" : "bg-[#6e4c34]"
+                              }`}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
 
-                <div className="mt-4 border-t-2 border-dashed border-[#d8c29d] pt-2">
-                  <h2 className="text-lg font-bold leading-tight tracking-wide text-[#2b190e]">
-                    {month.name}
-                  </h2>
-                </div>
-              </Link>
-            ))}
+                  <div className="mt-4 border-t-2 border-dashed border-[#d8c29d] pt-2">
+                    <h2 className="text-lg font-bold leading-tight tracking-wide text-[#2b190e]">
+                      {month.name}
+                    </h2>
+                  </div>
+                </Link>
+              );
+            })}
           </section>
 
           <AchievementShelf />
@@ -594,7 +983,7 @@ export default function DeskCalendarHome() {
     );
   }
 
-  /* ---------- ÚVODNÍ POHLED NA DŘEVĚNÝ KALENDÁŘ SE SLUNEČNÍMI PAPRSKY ---------- */
+  /* ---------- ÚVODNÍ MINIMALISTICKÝ POHLED NA NÁŠ STOLNÍ KALENDÁŘ ---------- */
   return (
     <main
       onClick={handleOpenCalendar}
@@ -613,9 +1002,9 @@ export default function DeskCalendarHome() {
           style={{ imageRendering: "pixelated" }}
         />
 
-        {/* Nápisy KALENDÁŘ / A + L nahoře a klikni dole (při přiblížení plynule mizí) */}
+        {/* Nápisy KALENDÁŘ / A + L nahoře a klikni dole */}
         <div
-          className={`pointer-events-none absolute inset-0 flex flex-col items-center justify-between px-4 pt-[max(3.2rem,env(safe-area-inset-top))] pb-[max(2.6rem,env(safe-area-inset-bottom))] transition-opacity duration-300 ${
+          className={`pointer-events-none absolute inset-0 flex flex-col items-center justify-between px-4 pt-[max(2.6rem,env(safe-area-inset-top))] pb-[max(2.2rem,env(safe-area-inset-bottom))] transition-opacity duration-300 ${
             stage === "opening" ? "opacity-0" : "opacity-100"
           }`}
         >
@@ -623,7 +1012,7 @@ export default function DeskCalendarHome() {
             <h1 className="font-pixel-title text-3xl font-bold tracking-[0.14em] text-[#fff4d9] drop-shadow-[3px_3px_0_#1c0f08] sm:text-4xl">
               KALENDÁŘ
             </h1>
-            <p className="font-pixel-title mt-2 text-lg font-bold tracking-[0.26em] text-[#f4b39c] drop-shadow-[2px_2px_0_#1c0f08]">
+            <p className="font-pixel-title mt-1.5 text-lg font-bold tracking-[0.26em] text-[#f4b39c] drop-shadow-[2px_2px_0_#1c0f08]">
               A + L
             </p>
           </header>

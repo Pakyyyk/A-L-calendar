@@ -599,128 +599,42 @@ export default function FebruaryGame({ month }: { month: MonthData }) {
       S.sparks = S.sparks.filter((sp) => sp.life > 0);
     };
 
-    /* ----- KRESLENÍ SCÉNY 1: POKOJ Z PRAVÉ HORNÍ FOTKY ÚNORA ----- */
+    /* ----- KRESLENÍ SCÉNY 1: MODRÝ POKOJ A BÍLÝ STŮL S DRINKEM ----- */
     const drawRoomDrinkScene = () => {
       const H = S.H;
       const tableBackY = Math.round(H * 0.56);
       const tableFrontY = Math.round(H * 0.73);
 
-      // 1. Levá část: světlý průchod do pokoje s bílou komodou
-      ctx.fillStyle = "#d5c7b4";
-      ctx.fillRect(0, 0, 44, tableBackY);
-      ctx.fillStyle = "#e6dfd3";
-      ctx.fillRect(4, 18, 36, tableBackY - 18);
-      // Horní skříňka
-      ctx.fillStyle = "#f2eee6";
-      ctx.fillRect(6, 22, 24, 30);
-      ctx.fillStyle = "#b8b0a2";
-      ctx.fillRect(6, 52, 24, 2);
-      ctx.fillRect(25, 34, 2, 7);
-      // Bílá komoda se šuplíky
-      const drY = tableBackY - 38;
-      ctx.fillStyle = "#ece7de";
-      ctx.fillRect(6, drY, 30, 36);
-      ctx.fillStyle = "#c4bcb0";
-      ctx.fillRect(6, drY, 30, 2);
-      ctx.fillRect(8, drY + 11, 26, 1);
-      ctx.fillRect(8, drY + 22, 26, 1);
-      ctx.fillStyle = "#8c877e";
-      ctx.fillRect(18, drY + 6, 5, 1);
-      ctx.fillRect(18, drY + 16, 5, 1);
-      // Drobnosti a rámeček na komodě
-      ctx.fillStyle = "#d66b7a";
-      ctx.fillRect(12, drY - 7, 7, 7);
-      ctx.fillStyle = "#fff8ee";
-      ctx.fillRect(13, drY - 6, 5, 5);
-      ctx.fillStyle = "#5ba4cf";
-      ctx.fillRect(23, drY - 5, 5, 5);
+      // Celé pozadí za stolem v sytě modré barvě pokoje (s jemným pixelovým světlem)
+      ctx.fillStyle = "#0e79ab";
+      ctx.fillRect(0, 0, W, tableBackY);
+      ctx.fillStyle = "#1587bc";
+      ctx.fillRect(0, 0, W, Math.round(tableBackY * 0.42));
+      ctx.fillStyle = "#1a91c7";
+      ctx.fillRect(14, 0, W - 28, Math.round(tableBackY * 0.2));
+      // Jemný stín stěny těsně nad deskou bílého stolu
+      ctx.fillStyle = "#0b6691";
+      ctx.fillRect(0, tableBackY - 5, W, 5);
 
-      // 2. Střední béžový sloup s černým plátnem A+L (přesně jako na fotce)
-      ctx.fillStyle = "#c4b29d";
-      ctx.fillRect(44, 0, 56, tableBackY);
-      ctx.fillStyle = "#a69581";
-      ctx.fillRect(44, 0, 2, tableBackY);
-      ctx.fillRect(98, 0, 2, tableBackY);
-
-      // Pověšené černé plátno s modrým otiskem na zdi
-      ctx.fillStyle = "#161820";
-      ctx.fillRect(65, 38, 22, 24);
-      ctx.fillStyle = "#1c4fa8";
-      ctx.fillRect(72, 45, 7, 9);
-      ctx.fillRect(71, 42, 2, 4);
-      ctx.fillRect(74, 41, 2, 4);
-      ctx.fillRect(77, 42, 2, 4);
-      ctx.fillStyle = "#d8dce6";
-      ctx.fillRect(82, 58, 3, 1);
-
-      // Růžová dárková taška vykukující za džusem
-      ctx.fillStyle = "#e06d8c";
-      ctx.fillRect(68, tableBackY - 22, 16, 24);
-      ctx.fillStyle = "#c24e6e";
-      for (let py = tableBackY - 20; py < tableBackY; py += 4) {
-        ctx.fillRect(70, py, 2, 2);
-        ctx.fillRect(76, py + 2, 2, 2);
-      }
-
-      // 3. Pravá část: tyrkysově modrý pokoj s koláží fotek, postelí a mikrofonem
-      ctx.fillStyle = "#157cad";
-      ctx.fillRect(100, 0, 60, tableBackY);
-      ctx.fillStyle = "#116791";
-      ctx.fillRect(100, 0, 3, tableBackY);
-
-      // Plakát / koláž fotek nahoře na modré zdi
-      ctx.fillStyle = "#232530";
-      ctx.fillRect(116, 26, 24, 17);
-      const collageCols = ["#e8b598", "#f3e2c6", "#7cb5d9", "#d97575", "#c8a4d9", "#e6c875"];
-      for (let r = 0; r < 3; r++) {
-        for (let c = 0; c < 4; c++) {
-          ctx.fillStyle = collageCols[(r * 4 + c) % collageCols.length];
-          ctx.fillRect(118 + c * 5, 28 + r * 5, 4, 4);
-        }
-      }
-
-      // Postel se světlou peřinou
-      ctx.fillStyle = "#b7c7c4";
-      ctx.fillRect(103, tableBackY - 16, 48, 16);
-      ctx.fillStyle = "#9ab0ac";
-      ctx.fillRect(103, tableBackY - 9, 48, 9);
-      ctx.fillStyle = "#d5e0de";
-      ctx.fillRect(126, tableBackY - 20, 20, 6);
-
-      // Černý mikrofon na rameni úplně vpravo
-      ctx.fillStyle = "#1b1d24";
-      ctx.fillRect(149, 46, 11, 22);
-      ctx.fillStyle = "#2d303b";
-      ctx.fillRect(150, 49, 9, 14);
-      ctx.fillStyle = "#14151a";
-      ctx.fillRect(153, 68, 3, 24);
-      pxLine(ctx, 154, 82, 160, 92, "#14151a");
-
-      // 4. Bílý stůl v popředí
-      ctx.fillStyle = "#ebe6dc";
+      // Bílý stůl v popředí
+      ctx.fillStyle = "#eae5db";
       ctx.fillRect(0, tableBackY, W, tableFrontY - tableBackY);
-      ctx.fillStyle = "#f7f3eb";
-      ctx.fillRect(0, tableBackY, W, 2);
-      // Přední hrana bílého stolu
-      ctx.fillStyle = "#cdc7bc";
-      ctx.fillRect(0, tableFrontY, W, 6);
-      ctx.fillStyle = "#9c958a";
-      ctx.fillRect(0, tableFrontY + 6, W, 1);
-      // Tmavý prostor pod stolem
-      ctx.fillStyle = "#2b1d14";
-      ctx.fillRect(0, tableFrontY + 7, W, H - (tableFrontY + 7));
+      ctx.fillStyle = "#f5f1e8";
+      ctx.fillRect(0, tableBackY, W, 3);
+      ctx.fillStyle = "#f0ece3";
+      ctx.fillRect(14, tableBackY + 4, W - 28, 8);
 
-      // Malá zelená krabička vlevo na stole (detail z fotky)
-      const bx = 17;
-      const by = tableBackY - 8;
-      ctx.fillStyle = "rgba(0,0,0,0.14)";
-      ctx.fillRect(bx + 1, by + 16, 10, 2);
-      ctx.fillStyle = "#4d6b5d";
-      ctx.fillRect(bx, by, 9, 16);
-      ctx.fillStyle = "#6c8f7e";
-      ctx.fillRect(bx + 1, by + 1, 7, 5);
-      ctx.fillStyle = "#e8ecea";
-      ctx.fillRect(bx + 2, by + 8, 5, 6);
+      // Přední hrana bílého stolu + tmavý prostor pod stolem
+      ctx.fillStyle = "#cfc9be";
+      ctx.fillRect(0, tableFrontY, W, 6);
+      ctx.fillStyle = "#dfdad0";
+      ctx.fillRect(0, tableFrontY, W, 1);
+      ctx.fillStyle = "#999286";
+      ctx.fillRect(0, tableFrontY + 6, W, 1);
+      ctx.fillStyle = "#261911";
+      ctx.fillRect(0, tableFrontY + 7, W, H - (tableFrontY + 7));
+      ctx.fillStyle = "#1b110b";
+      ctx.fillRect(0, tableFrontY + 7, W, 3);
 
       // Pozice skleničky, džusu a Hanácké vodky na stole
       const glassX = 46;
@@ -1336,15 +1250,13 @@ export default function FebruaryGame({ month }: { month: MonthData }) {
               </h1>
               <ul className="mt-3 space-y-1.5 text-sm leading-snug text-[#3d2516]">
                 <li>
-                  🍾 Nejdřív si naleješ <b>Hanáckou vodku</b> (od minima až po 3/4
-                  skleničky) a pak doliješ <b>džus</b>.
+                  🍾 Nejdřív si namíchej <b>drink</b>.
                 </li>
                 <li>
-                  🥴 Čím víc vodky si naleješ, tím víc se ti pak bude motat ruka!
+                  🥴 Čím víc vodky, tím větší <b>efekt</b>.
                 </li>
                 <li>
-                  🖐️ Na černém plátně musíš trefit svoji <b>fialovou ruku</b>{" "}
-                  přesně na moji <b>modrou</b>.
+                  🖐️ Na plátně musíš trefit tvojí ruku <b>přesně</b> na tu mojí.
                 </li>
               </ul>
               <button
@@ -1460,7 +1372,7 @@ export default function FebruaryGame({ month }: { month: MonthData }) {
           <div className="animate-fade-in absolute inset-0 flex items-center justify-center bg-[#140a05]/55 p-4">
             <div className="animate-sheet-up pixel-paper w-full p-5 text-center">
               <p className="text-xl font-bold text-[#2b190e]">
-                Vedle! Motá se ti ruka 🥴
+                Vedle! Motá se ti hlava 🥴
               </p>
               <div className="mt-4 flex gap-2">
                 <button

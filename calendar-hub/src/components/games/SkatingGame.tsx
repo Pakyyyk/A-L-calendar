@@ -1312,14 +1312,14 @@ export default function SkatingGame({ month }: { month: MonthData }) {
               </div>
 
               <ul className="mt-3 space-y-1.5 text-sm leading-snug text-[#3d2516]">
-                <li>👆 Prstem nás vedeš doleva a doprava.</li>
-                <li>🙌 Když před námi někdo jede, zvedneme ruce do brány.</li>
+                <li>👆 Prstem nás vedeš do stran.</li>
+                <li>🙌 Před lidmi zvedneme ruce do brány</li>
                 <li>
                   🧒 Nad děti zvedneme ruce a předjedeme je →{" "}
                   <b className="whitespace-nowrap text-[#b53838]">+1 ❤️</b>
                 </li>
                 <li>
-                  🧍 Dospělí jsou moc vysocí, do těch nesmíme narazit.
+                  🧍 Do dospělých nesmíme narazit.
                 </li>
                 <li>
                   💕 Musíme spolu nasbírat <b className="text-[#2b190e]">31 srdíček</b>.
@@ -1369,9 +1369,6 @@ export default function SkatingGame({ month }: { month: MonthData }) {
             <div className="animate-sheet-up pixel-paper w-full p-4 text-center">
               <p className="text-xl font-bold leading-snug text-[#2b190e]">
                 Nechceme to spolu zkusit? ❤️
-              </p>
-              <p className="mt-1 text-sm font-medium text-[#5c3e28]">
-                Nasbírali jsme všech 31 srdíček 💋
               </p>
               <div className="mt-3.5 flex gap-2.5">
                 <button

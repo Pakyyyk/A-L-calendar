@@ -6,11 +6,11 @@
 
 html,
 body {
+  min-height: 100%;
   background-color: #261810;
   color: #f7edd8;
   font-family: var(--font-pixel-body), monospace;
-  overscroll-behavior-y: none;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 .font-pixel-title {
@@ -48,6 +48,17 @@ body {
     inset 2px 2px 0 #fffaf0,
     inset -2px -2px 0 #dfcaa4,
     4px 4px 0 #170c06;
+}
+
+/* Žlutý varovný pixel-art rámeček (např. upozornění před hrou) */
+.pixel-warning {
+  background-color: #ffe885;
+  color: #2b1808;
+  border: 2px solid #24130b;
+  box-shadow:
+    inset 2px 2px 0 #fff6c4,
+    inset -2px -2px 0 #d9b438,
+    3px 3px 0 #170c06;
 }
 
 /* Pixel-art dřevěný bloček / lišta */
@@ -176,6 +187,12 @@ body {
   50% { opacity: 0.45; transform: translateY(-2px); }
 }
 
+@keyframes badgePop {
+  0% { transform: scale(0.86); opacity: 0.5; }
+  60% { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
 .animate-shake {
   animation: shake 0.35s steps(4);
 }
@@ -202,4 +219,8 @@ body {
 
 .animate-click-blink {
   animation: clickBlink 1.6s ease-in-out infinite;
+}
+
+.animate-badge-pop {
+  animation: badgePop 0.26s steps(4) both;
 }
