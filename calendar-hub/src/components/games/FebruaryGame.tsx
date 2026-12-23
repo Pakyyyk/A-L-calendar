@@ -4,10 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { MonthData } from "@/data/months";
 import { unlockAchievement } from "@/lib/achievements";
-import {
-  DevSkipButton,
-  GameDifficultyBadge,
-} from "@/components/games/shared/GameOverlays";
+import { GameDifficultyBadge } from "@/components/games/shared/GameOverlays";
 
 /* =====================================================================
    ÚNOR – Hanácká vodka, džus & otisk rukou na černé plátno (pixel art)
@@ -1164,62 +1161,6 @@ export default function FebruaryGame({ month }: { month: MonthData }) {
     S?.attemptStamp?.();
   };
 
-  const handleDevSkip = () => {
-    const S = stateRef.current;
-    if (!S) return;
-    if (S.phase === "intro") {
-      startMixing();
-      return;
-    }
-    if (S.phase === "vodka") {
-      if (S.vodka < MIN_VODKA) {
-        S.vodka = 0.35;
-        setVodkaPct(35);
-        setCanFinishVodka(true);
-      }
-      S.pouringVodka = false;
-      S.vodkaTilt = 0;
-      S.phase = "juice";
-      setPhase("juice");
-      return;
-    }
-    if (S.phase === "juice") {
-      S.pouringJuice = false;
-      S.juiceTilt = 0;
-      S.juice = FULL_GLASS - S.vodka;
-      S.drinkT = 0;
-      S.phase = "drinking";
-      setPhase("drinking");
-      return;
-    }
-    if (S.phase === "drinking") {
-      const cy = Math.round(S.H * 0.46);
-      S.anchorX = W / 2 + 22;
-      S.anchorY = cy + 20;
-      S.handX = S.anchorX;
-      S.handY = S.anchorY;
-      S.ghostX = S.anchorX;
-      S.ghostY = S.anchorY;
-      S.phase = "painting";
-      setPhase("painting");
-      return;
-    }
-    if (S.phase === "painting" || S.phase === "miss") {
-      S.stampX = W / 2;
-      S.stampY = Math.round(S.H * 0.46) + 1;
-      S.stampT = 0;
-      S.phase = "stamped";
-      setPhase("stamped");
-      unlockAchievement(month.slug);
-      return;
-    }
-    if (S.phase === "stamped") {
-      S.phase = "won";
-      setPhase("won");
-      unlockAchievement(month.slug);
-    }
-  };
-
   const wobbleLabel =
     vodkaPct < 25
       ? `Nalej aspoň po rysku MIN (25 %)`
@@ -1264,8 +1205,6 @@ export default function FebruaryGame({ month }: { month: MonthData }) {
             </span>
           </div>
         </div>
-
-        <DevSkipButton onSkip={handleDevSkip} hidden={phase === "won"} />
 
         {/* Úvodní karta */}
         {phase === "intro" && (

@@ -7,9 +7,7 @@ import {
   unlockAchievement,
   useUnlockedAchievements,
 } from "@/lib/achievements";
-import { useDevUnlocked } from "@/lib/devMode";
 import {
-  DevSkipButton,
   GameDifficultyBadge,
   saveEndlessBestScore,
   useEndlessBestScore,
@@ -593,8 +591,7 @@ export default function SkatingGame({ month }: { month: MonthData }) {
 
   const endlessBest = useEndlessBestScore(month.slug);
   const unlocked = useUnlockedAchievements();
-  const devUnlocked = useDevUnlocked();
-  const canPlayEndless = unlocked.includes(month.slug) || devUnlocked;
+  const canPlayEndless = unlocked.includes(month.slug);
 
   // Pixel-art portrét nás dvou zepředu na úvodní kartičce (černé bundy, džíny, hnědé/modré oči)
   useEffect(() => {
@@ -1287,40 +1284,6 @@ export default function SkatingGame({ month }: { month: MonthData }) {
     setPhase("playing");
   };
 
-  const handleDevSkip = () => {
-    const G = gameRef.current;
-    if (!G) return;
-    if (G.phase === "intro" || G.phase === "gameover") {
-      startGame(false);
-      return;
-    }
-    if (G.phase === "playing") {
-      dragRef.current = null;
-      G.endless = false;
-      setIsEndless(false);
-      G.hearts = GOAL;
-      G.cutT = 0;
-      G.phase = "cutscene";
-      setHearts(GOAL);
-      setPhase("cutscene");
-      unlockAchievement(month.slug);
-      return;
-    }
-    if (G.phase === "cutscene") {
-      if (G.cutT < KISS_START) {
-        G.cutT = KISS_START + 0.05;
-        G.particles = [];
-        G.npcs = [];
-      } else {
-        G.kissed = true;
-        G.cutT = KISS_START + 3.0;
-        G.phase = "done";
-        setPhase("done");
-        unlockAchievement(month.slug);
-      }
-    }
-  };
-
   const progress = Math.min(1, hearts / GOAL);
 
   return (
@@ -1367,8 +1330,6 @@ export default function SkatingGame({ month }: { month: MonthData }) {
             </div>
           )}
         </div>
-
-        <DevSkipButton onSkip={handleDevSkip} hidden={phase === "done"} />
 
         {/* Úvod – v ich-formě a pixel-art stylu kartičky */}
         {phase === "intro" && (

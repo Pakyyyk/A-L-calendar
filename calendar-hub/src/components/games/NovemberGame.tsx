@@ -9,7 +9,6 @@ import {
   pxDisc,
 } from "@/components/games/shared/pixelArt";
 import {
-  DevSkipButton,
   GameEndOverlay,
   GameIntroCard,
   GameTopBar,
@@ -661,60 +660,6 @@ export default function NovemberGame({ month }: { month: MonthData }) {
     setPhase("frame");
   };
 
-  const handleDevSkip = () => {
-    const S = stateRef.current;
-    if (S.phase === "intro") {
-      startGame();
-      return;
-    }
-    if (S.phase === "frame") {
-      S.pieces.forEach((p) => {
-        p.placed = true;
-        p.x = p.targetX;
-        p.y = p.targetY;
-      });
-      S.draggingPiece = null;
-      S.phase = "screws";
-      S.screwDone = 0;
-      S.torque = 0;
-      setScrewIdxUI(0);
-      setPhase("screws");
-      return;
-    }
-    if (S.phase === "screws") {
-      S.drilling = false;
-      S.screwDone = 4;
-      S.torque = 0;
-      setScrewIdxUI(4);
-      S.phase = "slats";
-      S.slatsCount = 0;
-      setSlatsUI(0);
-      setPhase("slats");
-      return;
-    }
-    if (S.phase === "slats") {
-      S.slatsCount = 8;
-      setSlatsUI(8);
-      S.phase = "bedding";
-      S.hasMattress = false;
-      S.duvetSmooth = 0;
-      setBeddingStepUI("mattress");
-      setPhase("bedding");
-      return;
-    }
-    if (S.phase === "bedding") {
-      if (!S.hasMattress) {
-        S.hasMattress = true;
-        setBeddingStepUI("smooth");
-      } else {
-        S.duvetSmooth = 1;
-        S.lastDragY = null;
-        S.phase = "won";
-        setPhase("won");
-      }
-    }
-  };
-
   const stepLabel =
     phase === "frame"
       ? "1/4 Rám"
@@ -744,8 +689,6 @@ export default function NovemberGame({ month }: { month: MonthData }) {
         />
 
         <GameTopBar month={month} icon="🛏️" stat={stepLabel} />
-
-        <DevSkipButton onSkip={handleDevSkip} hidden={phase === "won"} />
 
         {phase === "frame" && (
           <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 p-3 pb-[max(0.9rem,env(safe-area-inset-bottom))]">

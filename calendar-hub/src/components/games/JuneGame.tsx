@@ -18,7 +18,6 @@ import {
   rand,
 } from "@/components/games/shared/pixelArt";
 import {
-  DevSkipButton,
   GameEndOverlay,
   GameIntroCard,
   GameTopBar,
@@ -758,31 +757,6 @@ export default function JuneGame({ month }: { month: MonthData }) {
     setPhase("playing");
   };
 
-  const handleDevSkip = () => {
-    const S = stateRef.current;
-    if (!S) return;
-    if (S.phase === "intro" || S.phase === "lost") {
-      startGame();
-      return;
-    }
-    if (S.phase === "playing") {
-      const finalMinuteThreshold = TARGET_CONNECTED_SEC - 60;
-      if (S.connectedSec < finalMinuteThreshold) {
-        S.connectedSec = finalMinuteThreshold + 2;
-        S.lostSec = 0;
-        setConnectedUI(S.connectedSec);
-        setLostUI(0);
-      } else {
-        S.connectedSec = TARGET_CONNECTED_SEC;
-        S.lostSec = 0;
-        S.phase = "won";
-        setConnectedUI(TARGET_CONNECTED_SEC);
-        setLostUI(0);
-        setPhase("won");
-      }
-    }
-  };
-
   const isSignalLost = barsUI < 2;
 
   return (
@@ -807,8 +781,6 @@ export default function JuneGame({ month }: { month: MonthData }) {
           }
           progressColor={isSignalLost ? "#d94848" : "#4ea858"}
         />
-
-        <DevSkipButton onSkip={handleDevSkip} hidden={phase === "won"} />
 
         {/* Ukazatel čárek signálu nahoře + varování při výpadku */}
         {phase === "playing" && (

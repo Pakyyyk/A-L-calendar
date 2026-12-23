@@ -4,7 +4,6 @@ import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import type { MonthData } from "@/data/months";
 import { unlockAchievement } from "@/lib/achievements";
-import { useDevUnlocked } from "@/lib/devMode";
 import { playSfx, triggerHaptic } from "@/lib/sound";
 
 /* ---------- Obtížnost jednotlivých her (barevně odlišené svítící pixel-art štítky) ---------- */
@@ -110,38 +109,6 @@ export function GameDifficultyBadge({ monthSlug }: { monthSlug: string }) {
       />
       <span>Obtížnost: {tier}</span>
     </div>
-  );
-}
-
-/* ---------- Plovoucí tlačítko DEV režimu pro přeskočení aktuální fáze ---------- */
-export function DevSkipButton({
-  onSkip,
-  hidden = false,
-  className,
-}: {
-  onSkip: () => void;
-  hidden?: boolean;
-  className?: string;
-}) {
-  const devUnlocked = useDevUnlocked();
-  if (!devUnlocked || hidden) return null;
-
-  return (
-    <button
-      type="button"
-      onPointerDown={(e) => e.stopPropagation()}
-      onClick={(e) => {
-        e.stopPropagation();
-        playSfx("tap");
-        onSkip();
-      }}
-      className={
-        className ??
-        "font-pixel-title touch-manipulation pointer-events-auto absolute top-[calc(env(safe-area-inset-top)+3.65rem)] right-2.5 z-50 border-2 border-[#211109] bg-[#ffd86b]/95 px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-[#24130b] shadow-[2px_2px_0_#140a05] active:translate-x-[1px] active:translate-y-[1px]"
-      }
-    >
-      DEV: Přeskočit fázi ⏭
-    </button>
   );
 }
 

@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MonthData } from "@/data/months";
 import { useUnlockedAchievements } from "@/lib/achievements";
-import { useDevUnlocked } from "@/lib/devMode";
 import { playSfx, triggerHaptic } from "@/lib/sound";
 import {
   BOY_BACK,
@@ -17,7 +16,6 @@ import {
   randInt,
 } from "@/components/games/shared/pixelArt";
 import {
-  DevSkipButton,
   GameEndOverlay,
   GameIntroCard,
   GameTopBar,
@@ -123,8 +121,7 @@ export default function JulyGame({ month }: { month: MonthData }) {
 
   const endlessBestUI = useEndlessBestScore(month.slug);
   const unlocked = useUnlockedAchievements();
-  const devUnlocked = useDevUnlocked();
-  const canPlayEndless = unlocked.includes(month.slug) || devUnlocked;
+  const canPlayEndless = unlocked.includes(month.slug);
 
   const gameRef = useRef({
     H: 290,
@@ -621,36 +618,6 @@ export default function JulyGame({ month }: { month: MonthData }) {
     setPhase("won");
   };
 
-  const handleDevSkip = () => {
-    const G = gameRef.current;
-    if (phase === "intro" || phase === "bikeCrash") {
-      startBikeStage(false);
-      return;
-    }
-    if (phase === "biking") {
-      G.endless = false;
-      setIsEndless(false);
-      G.cars = [];
-      G.elapsed = BIKE_DURATION_SEC;
-      G.enterT = 0;
-      G.phase = "enteringStore";
-      setTimeLeftUI(0);
-      setPhase("enteringStore");
-      return;
-    }
-    if (phase === "enteringStore") {
-      G.phase = "shopping";
-      setPhase("shopping");
-      return;
-    }
-    if (phase === "shopping" || phase === "shopFail") {
-      setBasket(REQUIRED_LIST.map((r) => r.id));
-      setShopFailReason("");
-      G.phase = "won";
-      setPhase("won");
-    }
-  };
-
   const isShoppingStage =
     phase === "shopping" || phase === "shopFail" || phase === "won";
 
@@ -690,8 +657,6 @@ export default function JulyGame({ month }: { month: MonthData }) {
           }
           progressColor="#e0a92b"
         />
-
-        <DevSkipButton onSkip={handleDevSkip} hidden={phase === "won"} />
 
         {/* FÁZE 2: NÁKUP VE VEČERCE S ROZPOČTEM A SEZNAMEM */}
         {isShoppingStage && (

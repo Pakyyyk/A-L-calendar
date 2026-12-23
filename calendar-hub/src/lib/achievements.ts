@@ -374,7 +374,7 @@ const GAME_ACHIEVEMENTS: Record<
 > = {
   leden: {
     title: "Lednové bruslení",
-    hint: "Nasbíráme spolu na bruslích všech 31 srdíček ♥",
+    hint: "najdeme spolu lásku na bruslení",
     icon: SKATE_ICON,
   },
   unor: {
@@ -403,18 +403,18 @@ const GAME_ACHIEVEMENTS: Record<
     icon: JUNE_ICON,
   },
   cervenec: {
-    title: "Mňamka v karavanu",
-    hint: "Dojedeme na kole do večerky a nakoupíš nám na mňamku do karavanu.",
+    title: "Karavan",
+    hint: "nakup nám, to co potřebujeme na uvaření jídla v karavanu",
     icon: JULY_ICON,
   },
   srpen: {
-    title: "Temu stan u řeky",
-    hint: "Posbíráme na vodě všech 50 dílů na náš zelený stan z Temu.",
+    title: "Záchrana Temu stanu",
+    hint: "Zachráníme náš kvalitní Temu stan, abysme měli kde spát",
     icon: AUGUST_ICON,
   },
   zari: {
-    title: "Mistr stripsů",
-    hint: "Usmažíš nám horu zlatavých stripsů, než si pustíme Outer Banks.",
+    title: "mhmmmm",
+    hint: "udělej nám stripsy, ať máme co jíst k Outer Banks",
     icon: SEPTEMBER_ICON,
   },
   rijen: {
@@ -423,8 +423,8 @@ const GAME_ACHIEVEMENTS: Record<
     icon: OCTOBER_ICON,
   },
   listopad: {
-    title: "Naše nová postel",
-    hint: "Smontujeme spolu v podkroví naši novou postel a povlečeme ji.",
+    title: "Nová postel",
+    hint: "smontujeme spolu postel",
     icon: NOVEMBER_ICON,
   },
   prosinec: {

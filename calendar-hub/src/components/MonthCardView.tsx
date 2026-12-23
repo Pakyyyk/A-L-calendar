@@ -13,9 +13,7 @@ import {
   useCustomEvents,
 } from "@/data/events";
 import { checkMonthUnlocked } from "@/lib/dateLock";
-import { useDevUnlocked } from "@/lib/devMode";
 import { playSfx, triggerHaptic } from "@/lib/sound";
-import DevToggle from "@/components/DevToggle";
 
 interface MonthCardViewProps {
   month: MonthData;
@@ -29,7 +27,6 @@ const TRANSITION_MS = 250;
 
 export default function MonthCardView({ month }: MonthCardViewProps) {
   const router = useRouter();
-  const devUnlocked = useDevUnlocked();
   const customEvents = useCustomEvents();
 
   const [activeIndex, setActiveIndex] = useState(month.monthIndex);
@@ -223,8 +220,7 @@ export default function MonthCardView({ month }: MonthCardViewProps) {
   const handlePlayClick = () => {
     const status = checkMonthUnlocked(
       currentMonth.year,
-      currentMonth.monthIndex,
-      devUnlocked
+      currentMonth.monthIndex
     );
 
     if (status.isUnlocked) {
@@ -430,9 +426,7 @@ export default function MonthCardView({ month }: MonthCardViewProps) {
           </span>
         </h1>
 
-        <div className="flex w-16 items-center justify-end">
-          <DevToggle compact />
-        </div>
+        <div className="w-16" aria-hidden="true" />
       </header>
 
       {/* Hlavní část – štos měsíčních kartiček s animací přelistování swipem */}
@@ -521,7 +515,7 @@ export default function MonthCardView({ month }: MonthCardViewProps) {
 
         {/* Spodní pixel-art tlačítka Hrát + Události */}
         <section className="relative mt-2 shrink-0">
-          {lockMessage && !devUnlocked && (
+          {lockMessage && (
             <div
               role="alert"
               className="pixel-paper absolute bottom-full left-0 right-0 z-20 mb-2.5 flex items-center gap-2.5 px-3.5 py-2.5 text-xs leading-snug"

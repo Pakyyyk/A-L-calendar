@@ -6,7 +6,6 @@ import { APRIL_PHOTOS, type AprilPhotoItem } from "@/data/aprilPhotos";
 import { playSfx, triggerHaptic } from "@/lib/sound";
 import { shuffleArray } from "@/components/games/shared/pixelArt";
 import {
-  DevSkipButton,
   GameEndOverlay,
   GameIntroCard,
   GameTopBar,
@@ -146,30 +145,6 @@ export default function AprilGame({ month }: { month: MonthData }) {
     [cardIndex, correctCount, currentCard, deck.length, flyDir, phase, wrongCount]
   );
 
-  const handleDevSkip = () => {
-    if (swipeTimerRef.current) {
-      clearTimeout(swipeTimerRef.current);
-      swipeTimerRef.current = null;
-    }
-    setFlyDir(null);
-    setIsDragging(false);
-    setDragX(0);
-    setDragY(0);
-
-    if (phase === "intro" || phase === "lost") {
-      resetAndStart();
-      return;
-    }
-    if (phase === "playing") {
-      setCorrectCount((c) => c + 1);
-      if (cardIndex + 1 >= deck.length) {
-        setPhase("won");
-      } else {
-        setCardIndex((i) => i + 1);
-      }
-    }
-  };
-
   const handleCardPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (phase !== "playing" || flyDir || !currentCard) return;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -261,8 +236,6 @@ export default function AprilGame({ month }: { month: MonthData }) {
           }
           progressColor="#4e8c64"
         />
-
-        <DevSkipButton onSkip={handleDevSkip} hidden={phase === "won"} />
 
         {/* Živá počítadla ✓ správně a ✗ špatně */}
         <div className="mt-16 flex shrink-0 items-center justify-center gap-3 px-4 pt-[env(safe-area-inset-top)]">

@@ -13,7 +13,6 @@ import {
   rand,
 } from "@/components/games/shared/pixelArt";
 import {
-  DevSkipButton,
   GameEndOverlay,
   GameIntroCard,
   GameTopBar,
@@ -542,30 +541,6 @@ export default function DecemberGame({ month }: { month: MonthData }) {
     setPhase("dancing");
   };
 
-  const handleDevSkip = () => {
-    const S = stateRef.current;
-    if (S.phase === "intro" || (S.phase === "ended" && finalRank > 3)) {
-      startGame();
-      return;
-    }
-    if (S.phase === "dancing") {
-      if (S.rank > 3) {
-        S.elapsed = FULL_DANCE_DURATION * 0.9;
-        S.meter = 0.85;
-        S.rank = 3;
-        setRankUI(3);
-        setMeterUI(85);
-      } else {
-        S.elapsed = FULL_DANCE_DURATION;
-        S.rank = 1;
-        S.phase = "ended";
-        setRankUI(1);
-        setFinalRank(1);
-        setPhase("ended");
-      }
-    }
-  };
-
   const isPodiumWin = finalRank <= 3;
 
   return (
@@ -594,11 +569,6 @@ export default function DecemberGame({ month }: { month: MonthData }) {
           progressColor={
             meterUI < 28 ? "#e03e3e" : meterUI < 55 ? "#e8a825" : "#4ec45a"
           }
-        />
-
-        <DevSkipButton
-          onSkip={handleDevSkip}
-          hidden={phase === "ended" && isPodiumWin}
         />
 
         {phase === "dancing" && (

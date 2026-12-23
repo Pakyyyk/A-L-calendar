@@ -4,10 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { MonthData } from "@/data/months";
 import { unlockAchievement } from "@/lib/achievements";
-import {
-  DevSkipButton,
-  GameIntroCard,
-} from "@/components/games/shared/GameOverlays";
+import { GameIntroCard } from "@/components/games/shared/GameOverlays";
 
 /* =====================================================================
    ŘÍJEN – Věrná rekreace originální hry "Adelka 17th birthday"
@@ -1070,120 +1067,6 @@ export default function OctoberGame({ month }: { month: MonthData }) {
     setPlayingDisc((cur) => (cur === disc ? null : disc));
   };
 
-  const handleDevSkip = () => {
-    if (showOctoberIntro) {
-      setShowOctoberIntro(false);
-      return;
-    }
-    if (welcomeModal === "welcome") {
-      setWelcomeModal("tutorial");
-      return;
-    }
-    if (welcomeModal === "tutorial") {
-      setWelcomeModal("closed");
-      return;
-    }
-    if (healthRef.current <= 0) {
-      handleRespawn();
-      return;
-    }
-    if (activeItemModal) {
-      handleCloseItemModal();
-      return;
-    }
-    if (activeInfoModal) {
-      popNextInfoModal();
-      return;
-    }
-    if (bossTutorialModal) {
-      setBossTutorialModal(null);
-      return;
-    }
-
-    const lvl = LEVEL_NAMES[currentLevel];
-    if (lvl === "sky") {
-      goToLevel(1);
-      return;
-    }
-
-    if (isMiningLevel(lvl)) {
-      // Vytěžit celé patro, posbírat hlavní dárek i vylepšení a posunout se dál
-      const cells = gridsRef.current[lvl].map((c) => ({
-        ...c,
-        hits: c.maxHits,
-        mined: true,
-      }));
-      gridsRef.current = { ...gridsRef.current, [lvl]: cells };
-      setGrids(gridsRef.current);
-
-      const levelItems = Object.values(GRID_CONFIGS[lvl]);
-      let nextInv = [...inventoryRef.current];
-      for (const item of levelItems) {
-        if (item === "lava" || item === "tnt") continue;
-        if (item === "extraheart") {
-          const nextMax = Math.max(maxHealthRef.current, 8);
-          maxHealthRef.current = nextMax;
-          setMaxHealth(nextMax);
-          setHealthSync(nextMax);
-        } else if (item === "armor") {
-          hasArmorRef.current = true;
-          setHasArmor(true);
-        } else if (item === "fireres") {
-          fireResRef.current = 120;
-          setFireResTime(120);
-        } else if (item === "ironpick" && pickaxeRef.current < 3) {
-          pickaxeRef.current = 3;
-          setPickaxePower(3);
-        } else if (item === "diamondpick") {
-          pickaxeRef.current = 99;
-          setPickaxePower(99);
-        } else if (item === "enchantbook") {
-          enchantRef.current = true;
-          setHasEnchant(true);
-        } else if (!nextInv.includes(item)) {
-          nextInv = [...nextInv, item];
-          if (item.startsWith("disc")) {
-            setJukeboxVisible(true);
-          }
-        }
-      }
-      inventoryRef.current = nextInv;
-      setInventory(nextInv);
-
-      const nextUnlock = Math.min(LEVEL_NAMES.length - 1, currentLevel + 1);
-      if (unlockedRef.current < nextUnlock) {
-        unlockedRef.current = nextUnlock;
-        setUnlockedLevelIndex(nextUnlock);
-      }
-
-      if (lvl === "deepslate") {
-        hasWonRef.current = true;
-        setHasWon(true);
-        unlockAchievement(month.slug);
-        setWinModalOpen(true);
-      } else {
-        goToLevel(currentLevel + 1);
-      }
-      return;
-    }
-
-    if (isBossLevel(lvl)) {
-      bossHpRef.current = { ...bossHpRef.current, [lvl]: 0 };
-      setBossHp({ ...bossHpRef.current });
-      setBossFightStarted(false);
-      setArrowFlying(false);
-      setIsBlocking(false);
-      isBlockingRef.current = false;
-
-      const nextUnlock = Math.min(LEVEL_NAMES.length - 1, currentLevel + 1);
-      if (unlockedRef.current < nextUnlock) {
-        unlockedRef.current = nextUnlock;
-        setUnlockedLevelIndex(nextUnlock);
-      }
-      goToLevel(currentLevel + 1);
-    }
-  };
-
   // Aktuální úkol vpravo/nahoře
   const objectiveInfo = (() => {
     if (currentLevel === 0) return null;
@@ -1213,15 +1096,6 @@ export default function OctoberGame({ month }: { month: MonthData }) {
   const mcBtnClass =
     "touch-manipulation inline-block border-t-[3px] border-l-[3px] border-r-[3px] border-b-[3px] border-t-white border-l-white border-r-[#555555] border-b-[#555555] bg-[#c6c6c6] px-3.5 py-2 font-bold text-[#373737] shadow-[0_0_0_2px_#000000] [text-shadow:1px_1px_0_#fff] active:bg-[#b0b0b0] active:border-t-[#555555] active:border-l-[#555555] active:border-r-white active:border-b-white";
 
-  const isModalOverlayOpen =
-    showOctoberIntro ||
-    welcomeModal !== "closed" ||
-    Boolean(activeItemModal) ||
-    Boolean(activeInfoModal) ||
-    Boolean(bossTutorialModal) ||
-    jukeboxOpen ||
-    health <= 0;
-
   const activeBossForControls =
     isBossLevel(currentLevelName) && bossHp[currentLevelName] > 0
       ? currentLevelName
@@ -1234,14 +1108,6 @@ export default function OctoberGame({ month }: { month: MonthData }) {
         onEnded={() => setPlayingDisc(null)}
         className="hidden"
       />
-
-      {isModalOverlayOpen && (
-        <DevSkipButton
-          onSkip={handleDevSkip}
-          hidden={winModalOpen}
-          className="font-pixel-title touch-manipulation pointer-events-auto fixed top-[calc(env(safe-area-inset-top)+0.6rem)] right-3 z-[60] border-2 border-[#211109] bg-[#ffd86b]/95 px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-[#24130b] shadow-[2px_2px_0_#140a05] active:translate-x-[1px] active:translate-y-[1px]"
-        />
-      )}
 
       {/* 0) ÚVODNÍ ŘÍJNOVÝ VZKAZ PŘED SPUŠTĚNÍM PŘEKVAPENÍ */}
       {showOctoberIntro && (
@@ -1353,29 +1219,19 @@ export default function OctoberGame({ month }: { month: MonthData }) {
             </div>
           </div>
 
-          {/* Řádek 3: Úkol aktuálního patra s originálním checkboxem (+ DEV skip v případě aktivního DEV módu) */}
-          {(objectiveInfo || !isModalOverlayOpen) && (
+          {/* Řádek 3: Úkol aktuálního patra s originálním checkboxem */}
+          {objectiveInfo && (
             <div className="flex flex-wrap items-center justify-center gap-2">
-              {objectiveInfo && (
-                <div className="flex items-center gap-2 border-t-[3px] border-r-[3px] border-b-[3px] border-l-[3px] border-t-white border-r-[#555555] border-b-[#555555] border-l-white bg-[#cccccc] px-3 py-1 text-xs font-bold text-[#222] shadow-[0_0_0_2px_#000]">
-                  <div className="flex h-4 w-4 items-center justify-center border-t-2 border-r-2 border-b-2 border-l-2 border-t-[#373737] border-r-white border-b-white border-l-[#373737] bg-[#8b8b8b]">
-                    {objectiveInfo.done && (
-                      <span className="text-xs leading-none font-black text-[#55FF55] drop-shadow-[1px_1px_0_#146914]">
-                        ✓
-                      </span>
-                    )}
-                  </div>
-                  <span>{objectiveInfo.text}</span>
+              <div className="flex items-center gap-2 border-t-[3px] border-r-[3px] border-b-[3px] border-l-[3px] border-t-white border-r-[#555555] border-b-[#555555] border-l-white bg-[#cccccc] px-3 py-1 text-xs font-bold text-[#222] shadow-[0_0_0_2px_#000]">
+                <div className="flex h-4 w-4 items-center justify-center border-t-2 border-r-2 border-b-2 border-l-2 border-t-[#373737] border-r-white border-b-white border-l-[#373737] bg-[#8b8b8b]">
+                  {objectiveInfo.done && (
+                    <span className="text-xs leading-none font-black text-[#55FF55] drop-shadow-[1px_1px_0_#146914]">
+                      ✓
+                    </span>
+                  )}
                 </div>
-              )}
-
-              {!isModalOverlayOpen && (
-                <DevSkipButton
-                  onSkip={handleDevSkip}
-                  hidden={winModalOpen}
-                  className="font-pixel-title touch-manipulation border-2 border-[#211109] bg-[#ffd86b] px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-[#24130b] shadow-[2px_2px_0_#000] active:translate-x-[1px] active:translate-y-[1px]"
-                />
-              )}
+                <span>{objectiveInfo.text}</span>
+              </div>
             </div>
           )}
         </div>

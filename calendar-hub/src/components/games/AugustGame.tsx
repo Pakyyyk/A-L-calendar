@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { MonthData } from "@/data/months";
 import { useUnlockedAchievements } from "@/lib/achievements";
-import { useDevUnlocked } from "@/lib/devMode";
 import { playSfx, triggerHaptic } from "@/lib/sound";
 import {
   BOY_BACK,
@@ -20,7 +19,6 @@ import {
   randInt,
 } from "@/components/games/shared/pixelArt";
 import {
-  DevSkipButton,
   GameEndOverlay,
   GameIntroCard,
   GameTopBar,
@@ -187,8 +185,7 @@ export default function AugustGame({ month }: { month: MonthData }) {
 
   const endlessBest = useEndlessBestScore(month.slug);
   const unlocked = useUnlockedAchievements();
-  const devUnlocked = useDevUnlocked();
-  const canPlayEndless = unlocked.includes(month.slug) || devUnlocked;
+  const canPlayEndless = unlocked.includes(month.slug);
 
   const gameRef = useRef({
     H: 300,
@@ -663,30 +660,6 @@ export default function AugustGame({ month }: { month: MonthData }) {
     setPhase("playing");
   };
 
-  const handleDevSkip = () => {
-    const G = gameRef.current;
-    if (G.phase === "intro" || G.phase === "gameover") {
-      startGame(false);
-      return;
-    }
-    if (G.phase === "playing") {
-      dragRef.current = null;
-      G.endless = false;
-      setIsEndless(false);
-      G.parts = GOAL;
-      G.entities = [];
-      G.dockT = 0;
-      G.phase = "docking";
-      setParts(GOAL);
-      setPhase("docking");
-      return;
-    }
-    if (G.phase === "docking") {
-      G.phase = "won";
-      setPhase("won");
-    }
-  };
-
   return (
     <main className="wood-desk-bg fixed inset-0 flex justify-center overflow-hidden select-none">
       <div
@@ -715,8 +688,6 @@ export default function AugustGame({ month }: { month: MonthData }) {
           }
           progressColor="#45b854"
         />
-
-        <DevSkipButton onSkip={handleDevSkip} hidden={phase === "won"} />
 
         {phase === "intro" && (
           <GameIntroCard

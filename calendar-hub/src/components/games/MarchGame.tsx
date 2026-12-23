@@ -18,7 +18,6 @@ import {
   rand,
 } from "@/components/games/shared/pixelArt";
 import {
-  DevSkipButton,
   GameEndOverlay,
   GameIntroCard,
   GameTopBar,
@@ -761,54 +760,6 @@ export default function MarchGame({ month }: { month: MonthData }) {
     setPhase("grind");
   };
 
-  const handleDevSkip = () => {
-    const S = stateRef.current;
-    if (!S) return;
-    if (S.phase === "intro") {
-      startGame();
-      return;
-    }
-    if (S.phase === "grind") {
-      S.holdingSpin = false;
-      S.grindProgress = 1;
-      S.phase = "spread";
-      setStepPct(0);
-      setPhase("spread");
-      return;
-    }
-    if (S.phase === "spread") {
-      if (!S.filterPlaced) {
-        S.filterPlaced = true;
-        setFilterPlacedUI(true);
-      } else {
-        S.zones = [1, 1, 1, 1, 1];
-        S.phase = "roll";
-        setStepPct(0);
-        setPhase("roll");
-      }
-      return;
-    }
-    if (S.phase === "roll") {
-      S.rollProgress = 1;
-      S.phase = "seal";
-      setStepPct(0);
-      setPhase("seal");
-      return;
-    }
-    if (S.phase === "seal") {
-      S.sealProgress = 1;
-      S.cutT = 0;
-      S.phase = "cutscene";
-      setStepPct(100);
-      setPhase("cutscene");
-      return;
-    }
-    if (S.phase === "cutscene") {
-      S.phase = "won";
-      setPhase("won");
-    }
-  };
-
   const stepNum =
     phase === "grind"
       ? "1/4"
@@ -857,8 +808,6 @@ export default function MarchGame({ month }: { month: MonthData }) {
           progress={phase !== "intro" ? overallProgress : undefined}
           progressColor="#5aa84f"
         />
-
-        <DevSkipButton onSkip={handleDevSkip} hidden={phase === "won"} />
 
         {phase === "intro" && (
           <GameIntroCard

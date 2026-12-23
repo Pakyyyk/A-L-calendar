@@ -1,9 +1,9 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import Link from "next/link";
 import type { MonthData } from "@/data/months";
 import { checkMonthUnlocked } from "@/lib/dateLock";
-import { useDevUnlocked, useIsClient } from "@/lib/devMode";
 import SkatingGame from "@/components/games/SkatingGame";
 import FebruaryGame from "@/components/games/FebruaryGame";
 import MarchGame from "@/components/games/MarchGame";
@@ -33,15 +33,24 @@ const GAMES: Record<string, React.ComponentType<{ month: MonthData }>> = {
   prosinec: DecemberGame,
 };
 
+const noopSubscribe = () => () => {};
+
+function useIsClient(): boolean {
+  return useSyncExternalStore(
+    noopSubscribe,
+    () => true,
+    () => false
+  );
+}
+
 export default function MonthGameRouter({ month }: { month: MonthData }) {
   const isClient = useIsClient();
-  const devUnlocked = useDevUnlocked();
 
   if (!isClient) {
     return <main className="wood-desk-bg min-h-[100dvh]" />;
   }
 
-  const status = checkMonthUnlocked(month.year, month.monthIndex, devUnlocked);
+  const status = checkMonthUnlocked(month.year, month.monthIndex);
 
   if (!status.isUnlocked) {
     return (
