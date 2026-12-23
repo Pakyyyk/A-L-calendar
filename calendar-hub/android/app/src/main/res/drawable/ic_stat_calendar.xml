@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Pixel-art kalendář (monochromatická bílá ikona pro notifikační lištu Androidu) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M6,2h2v2h8V2h2v2h3v18H3V4h3V2zM5,9v11h14V9H5zM9,12h2v1h2v-1h2v3h-1v1h-1v1h-2v-1h-1v-1H9v-3z" />
+</vector>

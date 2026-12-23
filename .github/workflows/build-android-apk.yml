@@ -23,11 +23,13 @@ jobs:
           cache: "npm"
           cache-dependency-path: calendar-hub/package-lock.json
 
-      - name: Setup Java 21
+      - name: Setup Java 21 & 24
         uses: actions/setup-java@v4
         with:
           distribution: "temurin"
-          java-version: "24"
+          java-version: |
+            21
+            24
 
       - name: Install dependencies
         run: npm ci

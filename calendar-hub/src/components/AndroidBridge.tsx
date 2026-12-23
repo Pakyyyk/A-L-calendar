@@ -5,8 +5,15 @@ import { useRouter } from "next/navigation";
 import { Capacitor } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { getMonthBySlug } from "@/data/months";
+import {
+  registerNotificationTapListener,
+  syncAllNotifications,
+} from "@/lib/notifications";
+import { initOtaUpdater } from "@/lib/otaUpdater";
 
+const FOREGROUND_SYNC_THROTTLE_MS = 60_000;
 let initialLaunchHandled = false;
+let lastNotificationSyncAt = 0;
 
 export default function AndroidBridge() {
   const router = useRouter();
@@ -69,12 +76,18 @@ export default function AndroidBridge() {
       App.exitApp();
     });
 
-    // 1) Studený start – appka byla úplně zavřená a spustila ji NFC nálepka
+    // 1) Studený start – potvrzení OTA bundlu, kontrola aktualizací, NFC a připomínky
     if (!initialLaunchHandled) {
       initialLaunchHandled = true;
+      void initOtaUpdater();
+
       App.getLaunchUrl()
         .then((launch) => handleDeepLink(launch?.url))
         .catch(() => {});
+
+      // Úvodní synchronizace offline připomínek při spuštění aplikace
+      lastNotificationSyncAt = Date.now();
+      void syncAllNotifications();
     }
 
     // 2) Appka už běžela na pozadí a přiložila se NFC nálepka
@@ -82,9 +95,26 @@ export default function AndroidBridge() {
       handleDeepLink(url);
     });
 
+    // 3) Návrat aplikace do popředí – přeplánování připomínek (s throttlingem)
+    const statePromise = App.addListener("appStateChange", ({ isActive }) => {
+      if (!isActive) return;
+      const now = Date.now();
+      if (now - lastNotificationSyncAt >= FOREGROUND_SYNC_THROTTLE_MS) {
+        lastNotificationSyncAt = now;
+        void syncAllNotifications();
+      }
+    });
+
+    // 4) Klepnutí na notifikaci – otevře příslušný měsíc
+    const notifTapPromise = registerNotificationTapListener((targetPath) => {
+      router.push(targetPath);
+    });
+
     return () => {
       backPromise.then((h) => h.remove());
       urlPromise.then((h) => h.remove());
+      statePromise.then((h) => h.remove());
+      notifTapPromise?.then((h) => h.remove());
     };
   }, [router]);
 

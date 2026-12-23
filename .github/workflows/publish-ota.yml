@@ -1,0 +1,77 @@
+name: Publish OTA Web Bundle (Kalendář A+L)
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-ota-latest
+  cancel-in-progress: true
+
+jobs:
+  publish-ota:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: calendar-hub/package-lock.json
+
+      - name: Install dependencies
+        working-directory: calendar-hub
+        run: npm ci
+
+      - name: Build Next.js static export
+        working-directory: calendar-hub
+        run: npm run build
+
+      - name: Verify out/index.html exists
+        run: |
+          if [ ! -f "calendar-hub/out/index.html" ]; then
+            echo "Error: calendar-hub/out/index.html was not found!"
+            exit 1
+          fi
+
+      - name: Package bundle.zip and generate version.json
+        run: |
+          rm -f bundle.zip version.json
+          (cd calendar-hub/out && zip -r ../../bundle.zip .)
+          unzip -l bundle.zip | grep -E '(^|[[:space:]])index\.html$'
+
+          VERSION="$(date -u +'%Y.%m.%d')-${GITHUB_SHA::7}"
+          echo "OTA_VERSION=${VERSION}" >> "$GITHUB_ENV"
+
+          cat <<EOF > version.json
+          {
+            "version": "${VERSION}",
+            "url": "https://github.com/pakyyyk/a-l-calendar/releases/download/ota-latest/bundle.zip"
+          }
+          EOF
+          cat version.json
+
+      - name: Publish bundle.zip & version.json to ota-latest GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view ota-latest >/dev/null 2>&1; then
+            gh release upload ota-latest bundle.zip version.json --clobber
+            gh release edit ota-latest \
+              --title "OTA Latest (${OTA_VERSION})" \
+              --notes "Automatická OTA web aktualizace (${OTA_VERSION}) z commitu ${GITHUB_SHA}."
+          else
+            gh release create ota-latest bundle.zip version.json \
+              --title "OTA Latest (${OTA_VERSION})" \
+              --notes "Automatická OTA web aktualizace (${OTA_VERSION}) z commitu ${GITHUB_SHA}." \
+              --target "${GITHUB_SHA}" \
+              --latest=false
+          fi

@@ -8,6 +8,18 @@ const config: CapacitorConfig = {
   server: {
     androidScheme: "https",
   },
+  plugins: {
+    CapacitorUpdater: {
+      autoUpdate: false,
+      statsUrl: "",
+      builtinMinimum: false,
+      resetWhenUpdate: true,
+    },
+    LocalNotifications: {
+      smallIcon: "ic_stat_calendar",
+      iconColor: "#c94444",
+    },
+  },
 };
 
 export default config;

@@ -13,6 +13,7 @@ import {
   useCustomEvents,
 } from "@/data/events";
 import { checkMonthUnlocked } from "@/lib/dateLock";
+import { syncAllNotifications } from "@/lib/notifications";
 import { playSfx, triggerHaptic } from "@/lib/sound";
 
 interface MonthCardViewProps {
@@ -286,6 +287,7 @@ export default function MonthCardView({ month }: MonthCardViewProps) {
       setCustomEmojiInput("");
       setFormError(null);
       setIsAddOpen(false);
+      void syncAllNotifications();
     }
   };
 
@@ -293,6 +295,7 @@ export default function MonthCardView({ month }: MonthCardViewProps) {
     playSfx("tap");
     triggerHaptic(15);
     deleteCustomEvent(id);
+    void syncAllNotifications();
   };
 
   // Která sousední kartička vykukuje zespodu během swipu
